@@ -2790,7 +2790,7 @@ let NET = null;   // { pc, dc, host, open, name, deck, theirName, theirDeck }
 const b64u = bytes => { let s = ""; bytes.forEach(x => s += String.fromCharCode(x)); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
 const unb64u = t => { t = t.replace(/-/g, "+").replace(/_/g, "/"); while (t.length % 4) t += "="; const s = atob(t); return Uint8Array.from(s, ch => ch.charCodeAt(0)); };
 /* The connection details are short: only what two phones must know (ICE name and password, the DTLS fingerprint, a few addresses). The full description is rebuilt from them on the other side. */
-const VER = "2026.12.23-k";
+const VER = "2026.12.23-l";
 const FP_BYTES = hex => Uint8Array.from(hex.match(/../g).map(h => parseInt(h, 16)));
 function sdpPack(role, sdp) {
   const L = sdp.split(/\r?\n/), get = k => { const l = L.find(x => x.startsWith(k)); return l ? l.slice(k.length).trim() : ""; };
@@ -10125,7 +10125,7 @@ async function accConfig() { if (SRVCFG) return SRVCFG; try { SRVCFG = await (aw
 function loadScript(src) { return new Promise((ok, bad) => { if (document.querySelector('script[src="' + src + '"]')) return ok(); const s = document.createElement("script"); s.src = src; s.async = true; s.onload = ok; s.onerror = bad; document.head.appendChild(s); }); }
 async function accOauthButtons() {
   const box = document.getElementById("acOauth"); if (!box) return; const c = await accConfig(); if (!c.google && !c.apple) return;
-  box.innerHTML = `<p class="note" style="text-align:center;margin:10px 0 6px">or</p><div class="row c" style="flex-direction:column;gap:8px">${c.google ? '<div id="gBtn" style="min-height:44px"></div>' : ""}${c.apple ? '<button class="btn dark" data-ac="apple" style="min-width:240px"> Continue with Apple</button>' : ""}</div>`;
+  box.innerHTML = `<p class="note" style="text-align:center;margin:10px 0 6px">or</p><div class="row c" style="flex-direction:column;gap:8px">${c.google ? '<div id="gBtn" style="min-height:44px;color-scheme:light;display:flex;justify-content:center"></div>' : ""}${c.apple ? '<button class="btn dark" data-ac="apple" style="min-width:240px"> Continue with Apple</button>' : ""}</div>`;
   if (c.google) { try { await loadScript("https://accounts.google.com/gsi/client"); google.accounts.id.initialize({ client_id: c.google, callback: r => accOauth("google", r.credential), use_fedcm_for_prompt: true }); google.accounts.id.renderButton(document.getElementById("gBtn"), { theme: "filled_black", size: "large", text: "continue_with", shape: "pill", width: 240 }); } catch (_) { const g = document.getElementById("gBtn"); if (g) g.textContent = "Google sign-in could not load."; } }
 }
 async function accApple() {
@@ -10170,6 +10170,14 @@ async function accSubmit(mode) {
   if (P) { P.name = r.name; P.named = true; scheduleSave(); }
   gateHide(); closeModal(); toast(mode === "up" ? "Account created. Welcome, " + r.name + "!" : "Signed in as " + r.name); hubConnect(); chrome(); show(tab); cloudSync();
   if (mode === "up") setTimeout(recOffer, 900);
+}
+/* ----- link a Google account to the account that is signed in now ----- */
+async function gLink() {
+  if (!ACC) return; const c = await accConfig(); if (!c.google) return toast("Google sign-in is not set up yet.");
+  const st = await accCall("/auth/linked", { token: ACC.token }); if (st.ok && st.google) return toast("A Google account is already linked to " + ACC.name + ".");
+  openSheet(`<h2 class="fat">LINK GOOGLE</h2><p class="note" style="text-align:center;margin:0 0 10px">Pick the Google account to link to <b style="color:var(--yellow)">${esc(ACC.name)}</b>. Your cards and progress stay as they are; next time you can sign in with Google instead of a password.</p><div id="gLinkBtn" style="min-height:44px;color-scheme:light;display:flex;justify-content:center"></div><div class="row c" style="margin-top:10px"><button class="btn sm dark" data-act="closeModal">Cancel</button></div>`);
+  try { await loadScript("https://accounts.google.com/gsi/client"); google.accounts.id.initialize({ client_id: c.google, callback: async r => { const x = await accCall("/auth/link", { token: ACC.token, idToken: r.credential }); if (x.ok) { closeModal(); toast("Google account linked."); } else toast(x.err || "Could not link that account."); }, use_fedcm_for_prompt: true }); google.accounts.id.renderButton(document.getElementById("gLinkBtn"), { theme: "filled_black", size: "large", text: "continue_with", shape: "pill", width: 240 }); }
+  catch (_) { const g = document.getElementById("gLinkBtn"); if (g) g.textContent = "Google sign-in could not load."; }
 }
 /* ----- recovery code: optional, no email. Shown once; with the name it resets a forgotten password. ----- */
 function recOffer() { if (!ACC) return; openSheet(`<h2 class="fat">SAVE A RECOVERY CODE?</h2><p class="note" style="text-align:center;margin:0 0 10px">If you ever forget your password, a recovery code lets you set a new one. It takes ten seconds and you can skip it. You can make one later in Settings.</p><div class="row c" style="flex-direction:column;gap:8px"><button class="btn yellow" data-ac="recMake">Make my code</button><button class="btn dark" data-act="closeModal">Not now</button></div>`); }
@@ -10229,7 +10237,7 @@ async function cloudResolve(r) {
 }
 function takeServer(raw, rev) {
   let o; try { o = JSON.parse(raw); } catch (_) { return toast("The cloud save could not be read."); }
-  P = o; P.acct = ACC.name; P.rev = rev; P.us = 0; econInit(); rollover(); CLOUD.on = true; CLOUD.conflict = false; persist(); chrome(); show(tab);
+  P = o; P.acct = ACC.name; P.rev = rev; P.us = 0; if (typeof purgeGone === "function") purgeGone(); econInit(); rollover(); CLOUD.on = true; CLOUD.conflict = false; persist(); chrome(); show(tab);
 }
 async function cloudSync() {
   if (!ACC || !srvOn() || !P) return; const r = await cloudCall("/profile/get", {}); if (!r.ok) return;
@@ -10352,6 +10360,7 @@ document.addEventListener("click", e => {
     case "forgot": return recForgot();
     case "recGo": return recGo();
     case "recMake": return recMake();
+    case "gLink": return gLink();
     case "recCopy": try { navigator.clipboard.writeText(n); toast("Copied."); } catch (_) { toast("Select the code and copy it."); } return;
     case "reconnect": HUBSTOP = false; HUBRETRY = 0; return hubConnect();
     case "fAdd": { const v = ($("#frName").value || "").trim(); if (!v) return; if (v.toLowerCase() === (ACC && ACC.name.toLowerCase())) return toast("That is you."); if (hubSend({ t: "friend_add", name: v })) $("#frName").value = ""; return; }
@@ -10778,7 +10787,7 @@ function settingsSheet() {
     `<span class="ribbon">SOUND</span><div class="panel">${tg("sMute", allOff, "Mute all sound")}${tg("sBgm", AU.bgm, "Music")}${sl("mvol", AU.mv)}${tg("sSfx", AU.sfx, "Sound effects")}${sl("svol", AU.sv)}<div class="row"><button class="btn sm dark" data-act="soundLab">Sound test</button></div></div>` +
     `<span class="ribbon">DISPLAY</span><div class="panel">${tg("sMot", !(pf.motion === "off" || UI.mq.matches), "Animations", "Menu and card movement")}${tg("sVfx", pf.vfx !== false, "Battle effects", "Flashes, sparks and rings")}${tg("sShake", pf.shake !== false, "Screen shake")}${tg("sHap", pf.haptics !== false, "Vibration")}${UI.mq.matches ? '<p class="note" style="margin:8px 0 0">Your phone asks apps to reduce motion, so animations stay off.</p>' : ""}</div>` +
     `<span class="ribbon">CARDS AND PACKS</span><div class="panel">${tg("sTilt", TILT.on, "Card tilt", tiltNote)}${tg("sPack", pf.packQuick === true, "Quick pack opening", "Skip the tear and the flips, and go straight to your cards")}</div>` +
-    `<span class="ribbon">ACCOUNT AND DATA</span><div class="panel"><div class="row setrow"><span>Display name<small class="setsub">${esc(playerName())}</small></span><button class="btn sm dark" data-act="nameEdit">Rename</button></div>${ACC ? '<div class="row setrow"><span>Recovery code<small class="setsub">Resets a forgotten password. Shown once.</small></span><button class="btn sm dark" data-ac="recMake">Make one</button></div>' : ""}<p class="note" style="margin:0 0 8px">${ACC ? "Signed in as <b style=\"color:var(--yellow)\">" + esc(ACC.name) + "</b>. Your progress is saved to your account." : "Playing as a guest. Progress is only on this phone."}</p><div class="row" style="gap:8px;margin-top:8px">${ACC ? `<button class="btn sm dark" data-me="blocked">Blocked (${blockedList().length})</button>` : ""}${ACC ? '<button class="btn sm dark" data-ac="logout">Sign out</button>' : '<button class="btn sm yellow" data-ac="up">Create account</button>'}<button class="btn sm red" data-me="del">${ACC ? "Delete account" : "Erase my progress"}</button></div></div>` +
+    `<span class="ribbon">ACCOUNT AND DATA</span><div class="panel"><div class="row setrow"><span>Display name<small class="setsub">${esc(playerName())}</small></span><button class="btn sm dark" data-act="nameEdit">Rename</button></div>${ACC ? '<div class="row setrow"><span>Recovery code<small class="setsub">Resets a forgotten password. Shown once.</small></span><button class="btn sm dark" data-ac="recMake">Make one</button></div><div class="row setrow"><span>Google sign-in<small class="setsub">Link a Google account to sign in with it. Same progress.</small></span><button class="btn sm dark" data-ac="gLink">Link Google</button></div>' : ""}<p class="note" style="margin:0 0 8px">${ACC ? "Signed in as <b style=\"color:var(--yellow)\">" + esc(ACC.name) + "</b>. Your progress is saved to your account." : "Playing as a guest. Progress is only on this phone."}</p><div class="row" style="gap:8px;margin-top:8px">${ACC ? `<button class="btn sm dark" data-me="blocked">Blocked (${blockedList().length})</button>` : ""}${ACC ? '<button class="btn sm dark" data-ac="logout">Sign out</button>' : '<button class="btn sm yellow" data-ac="up">Create account</button>'}<button class="btn sm red" data-me="del">${ACC ? "Delete account" : "Erase my progress"}</button></div></div>` +
     `<span class="ribbon">HELP</span><div class="row c" style="gap:8px"><button class="btn sm" data-ck="rules">How to play</button><button class="btn sm" data-me="tut">Replay the tutorial</button></div>` +
     `<p class="note" style="text-align:center;margin:12px 0 0;opacity:.6;font-size:11px">Version ${typeof VER !== "undefined" ? VER : ""}</p>` +
     `<div class="row c" style="margin-top:10px"><button class="btn sm dark" data-me="profile">Back</button></div>`);

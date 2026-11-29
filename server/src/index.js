@@ -165,6 +165,8 @@ const ownSum = (o) => Object.values(o || {}).reduce((a, n) => a + n, 0);
    This is a plausibility check, not proof: the matches are still played on the phone (the next step is to replay them on the server). */
 const RATE = { plays: [1 / 20, 40], xp: [400 / 86400, 400], coins: [3000 / 86400, 2500], gems: [60 / 86400, 60], tix: [10 / 86400, 20], cards: [8 / 86400, 12] };
 const freshCredit = () => Object.fromEntries(Object.entries(RATE).map(([k, r]) => [k, r[1]]));
+/* cards that left the game can still sit in an old save: drop them (own, seen, fav) so they never block a save. Returns the same object. */
+function dropGone(o) { if (o && typeof o === "object") for (const k of ["own", "seen", "fav"]) if (o[k] && typeof o[k] === "object" && !Array.isArray(o[k])) for (const id of Object.keys(o[k])) if (!(id in CARDS)) delete o[k][id]; return o; }
 function guardProfile(old, nw, dtSec, credit0) {
   const bad = (why) => ({ why });
   if (!nw || typeof nw !== "object" || typeof nw.own !== "object" || nw.own === null || Array.isArray(nw.own)) return bad("bad shape");
@@ -414,25 +416,37 @@ export class Hub {
     if (p === "/profile/get" || p === "/profile/put") {   // the saved game: the server keeps it, the phone keeps a cache
       const s = this.one("SELECT lname FROM sessions WHERE th=?", await sha(String(b.token || ""))); if (!s) return json({ ok: false, auth: true, err: "Please sign in again." }, 401);
       const cur = this.one("SELECT rev, data FROM profiles WHERE lname=?", s.lname);
-      if (p === "/profile/get") return json({ ok: true, rev: cur ? cur.rev : 0, data: cur ? cur.data : null });
+      if (p === "/profile/get") { let d = cur ? cur.data : null; if (d) { try { d = JSON.stringify(dropGone(JSON.parse(d))); } catch (_) {} } return json({ ok: true, rev: cur ? cur.rev : 0, data: d }); }
       const now = Date.now(), last = this.lastPut.get(s.lname) || 0; if (now - last < 1500) return json({ ok: false, slow: true });
       const data = typeof b.data === "string" ? b.data : ""; if (!data || data.length > 400000) return json({ ok: false, err: "Save too large." }, 413);
       let o; try { o = JSON.parse(data); } catch (_) { return json({ ok: false, err: "Bad save." }, 400); }
       if (!o || typeof o !== "object" || Array.isArray(o) || typeof o.own !== "object") return json({ ok: false, err: "Bad save." }, 400);
+      dropGone(o);
       const have = cur ? cur.rev : 0; if ((+b.base || 0) !== have && !b.force) return json({ ok: false, conflict: true, rev: have });
-      let oldO = null; if (cur) { try { oldO = JSON.parse(cur.data); } catch (_) {} }
+      let oldO = null; if (cur) { try { oldO = dropGone(JSON.parse(cur.data)); } catch (_) {} }
       const curAt = cur ? (this.one("SELECT at FROM profiles WHERE lname=?", s.lname) || {}).at || now : now, cj = this.one("SELECT j FROM credit WHERE lname=?", s.lname);
       let c0 = null; try { c0 = cj ? JSON.parse(cj.j) : null; } catch (_) {}
       const gr = guardProfile(oldO, o, Math.max(0, (now - curAt) / 1000), c0);
       let vt = this.vget(s.lname); if (!vt && cur) vt = this.vbase(oldO);
       if (!gr.why && vt) gr.why = this.vwhy(vt, o);
-      if (gr.why) { this.sql.exec("INSERT INTO flags VALUES (?,?,?)", s.lname, now, gr.why); return json({ ok: false, rejected: true, why: gr.why, rev: have, data: cur ? cur.data : null }); }
+      if (gr.why) { this.sql.exec("INSERT INTO flags VALUES (?,?,?)", s.lname, now, gr.why); return json({ ok: false, rejected: true, why: gr.why, rev: have, data: oldO ? JSON.stringify(oldO) : null }); }
       this.sql.exec("INSERT OR REPLACE INTO credit VALUES (?,?)", s.lname, JSON.stringify(gr.credit));
       if (!this.vget(s.lname)) this.vput(s.lname, vt || this.vbase(o));
       const rev = have + 1; this.lastPut.set(s.lname, now); if (this.lastPut.size > 500) this.lastPut.clear();
       if (cur) { this.sql.exec("INSERT OR REPLACE INTO pbak VALUES (?,?,?,?)", s.lname, have, cur.data, now); for (const o2 of this.all("SELECT rev FROM pbak WHERE lname=? ORDER BY rev DESC", s.lname).slice(8)) this.sql.exec("DELETE FROM pbak WHERE lname=? AND rev=?", s.lname, o2.rev); }
-      this.sql.exec("INSERT OR REPLACE INTO profiles VALUES (?,?,?,?)", s.lname, rev, data, now);
+      this.sql.exec("INSERT OR REPLACE INTO profiles VALUES (?,?,?,?)", s.lname, rev, JSON.stringify(o), now);
       return json({ ok: true, rev });
+    }
+    if (p === "/auth/link" || p === "/auth/linked") {   // attach a Google sign-in to the account that is signed in now (so the same progress opens with either)
+      const s = this.one("SELECT lname FROM sessions WHERE th=?", await sha(String(b.token || ""))); if (!s) return json({ ok: false, auth: true, err: "Please sign in again." }, 401);
+      if (p === "/auth/linked") return json({ ok: true, google: !!this.one("SELECT 1 AS x FROM oauth WHERE provider='google' AND lname=?", s.lname) });
+      if (this.limited(req.headers.get("cf-connecting-ip") || "x")) return json({ ok: false, err: "Too many tries. Wait a minute." }, 429);
+      const aud = this.env.GOOGLE_CLIENT_ID; if (!aud) return json({ ok: false, err: "That sign-in is not set up yet." });
+      let pay; try { pay = await verifyIdToken("google", b.idToken, aud); } catch (_) { return json({ ok: false, err: "Could not verify that sign-in. Try again." }); }
+      const sb = String(pay.sub), taken = this.one("SELECT lname FROM oauth WHERE provider='google' AND sub=?", sb);
+      if (taken) return json({ ok: false, err: taken.lname === s.lname ? "This Google account is already linked here." : "That Google account already belongs to another player." });
+      if (this.one("SELECT 1 AS x FROM oauth WHERE provider='google' AND lname=?", s.lname)) return json({ ok: false, err: "A Google account is already linked. Unlink is not available yet." });
+      this.sql.exec("INSERT INTO oauth VALUES (?,?,?)", "google", sb, s.lname); return json({ ok: true });
     }
     if (p === "/auth/oauth") {
       if (this.limited(req.headers.get("cf-connecting-ip") || "x")) return json({ ok: false, err: "Too many tries. Wait a minute." }, 429);
