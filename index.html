@@ -2790,7 +2790,7 @@ let NET = null;   // { pc, dc, host, open, name, deck, theirName, theirDeck }
 const b64u = bytes => { let s = ""; bytes.forEach(x => s += String.fromCharCode(x)); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
 const unb64u = t => { t = t.replace(/-/g, "+").replace(/_/g, "/"); while (t.length % 4) t += "="; const s = atob(t); return Uint8Array.from(s, ch => ch.charCodeAt(0)); };
 /* The connection details are short: only what two phones must know (ICE name and password, the DTLS fingerprint, a few addresses). The full description is rebuilt from them on the other side. */
-const VER = "2026.12.23-n";
+const VER = "2026.12.23-o";
 const FP_BYTES = hex => Uint8Array.from(hex.match(/../g).map(h => parseInt(h, 16)));
 function sdpPack(role, sdp) {
   const L = sdp.split(/\r?\n/), get = k => { const l = L.find(x => x.startsWith(k)); return l ? l.slice(k.length).trim() : ""; };
@@ -3402,7 +3402,7 @@ function ckDeckOk(ids) {
   if (!ids || ids.length !== 12) return "A deck is 12 cards."; const n = {}; let sk = 0;
   for (const id of ids) {
     if (isSkill(id)) { sk++; n[id] = (n[id] || 0) + 1; if (n[id] > SK_COPIES) return SKC[id].n + ": only " + SK_COPIES + " copies allowed."; continue; }
-    if (!BY[id]) return "A card is missing."; n[id] = (n[id] || 0) + 1; if (n[id] > (rarOf(BY[id]) >= 5 ? 1 : 2)) return BY[id].name + ": only " + (rarOf(BY[id]) >= 5 ? 1 : 2) + " copy allowed."; if (n[id] > (P.own[id] || 0)) return "You don't own enough " + BY[id].name + ".";
+    if (!BY[id]) return "A card is missing."; n[id] = (n[id] || 0) + 1; if (n[id] > (rarOf(BY[id]) >= 5 ? 1 : 2)) return BY[id].name + ": only " + (rarOf(BY[id]) >= 5 ? "1 copy" : "2 copies") + " allowed."; if (n[id] > (P.own[id] || 0)) return "You don't own enough " + BY[id].name + ".";
   }
   if (sk > SK_MAX) return "At most " + SK_MAX + " skill cards in a deck."; if (12 - sk < SK_CREATURES_MIN) return "A deck needs at least " + SK_CREATURES_MIN + " creature cards.";
   return "";
@@ -4468,7 +4468,7 @@ const SUPDEF = [
   ["cleanse", "cleanse", ["Cleanse", "Absolve"], [{ c: 1, t: "ally", v: 1.3 }, { c: 3, t: "none", v: 1.3 }]],
   ["pact", "pact", ["Pact", "Blood Pact"], [{ c: 2, t: "ally", v: 8.5, T: 8, cost: .1, cr: 1 }, { c: 3, t: "ally", v: 12, T: 8, cost: .15, cr: 1 }]],
   ["fate", "fate", ["Fate Swap", "Fate Twist", "Fate Snare"], [{ c: 4, t: "enemy" }, { c: 5, t: "enemy", stun: 1.5 }, { c: 6, t: "enemy", cheap: 1, stun: 2 }]],
-  ["trade", "trade", ["Barter", "Exchange", "Hijack"], [{ c: 4, t: "enemy" }, { c: 5, t: "enemy", weakest: 1 }, { c: 6, t: "enemy", weakest: 1, heal: .3, stun: 2 }]],
+  ["trade", "trade", ["Barter", "Exchange", "Hijack"], [{ c: 4, t: "enemy", weakest: 1 }, { c: 5, t: "enemy", weakest: 1 }, { c: 6, t: "enemy", weakest: 1, heal: .3, stun: 2 }]],
   ["siphon", "siphon", ["Siphon", "Deep Well", "Void Tap"], [{ c: 1, t: "none", e: 1.5 }, { c: 2, t: "none", e: 2.5 }, { c: 3, t: "none", e: 4 }]],
   ["raise", "raise", ["Raise", "Revival", "Resurrection"], [{ c: 4, t: "slot", v: .35 }, { c: 5, t: "slot", v: .55 }, { c: 6, t: "slot", v: .8, shield: 1 }]],
   ["tempo", "tempo", ["Meditate", "Channel", "Wellspring"], [{ c: 1, t: "none", m: .5, T: 8 }, { c: 2, t: "none", m: .75, T: 10 }, { c: 3, t: "none", m: 1, T: 12 }]],
@@ -4507,7 +4507,7 @@ function abilOK(A, s, src, ab, ti) {
     case "fate": return !!F.lane[ti] && !!(F.pile || []).some(id => !isSkill(id));
     case "trade": return !!F.lane[ti] && (S.lane.filter(Boolean).length > 0) && (!!ab.weakest || !!src);
     case "raise": return !S.lane[ti] && !!(S.grave && S.grave.length);
-    case "siphon": return A.s[1 - s].energy > 0.2;
+    case "siphon": return A.tm ? true : A.s[1 - s].energy > 0.2;   // turn mode: it takes from the opponent's next turn, not from energy they have left
     case "draw": return !!(S.pile && S.pile.length);
     case "energy": return S.energy < AR.EMAX - .1;
     case "swap": return !!S.lane[ti] && (ab.src === "own" ? (S.pile || []).some(id => !isSkill(id)) : ab.src === "foe" ? (F.pile || []).some(id => !isSkill(id)) : true);
@@ -4622,7 +4622,7 @@ function abilText(ab) {
     case "stun": return `${cap(who)} ${ab.T >= 2 ? "cannot play at all next turn" : "cannot attack next turn (it can still use its skill)"}.`;
     case "poison": return `${cap(who)} is poisoned: ${hp(ab.d * 3)} damage at the start of each of its turns for ${turnsTxt(ab.T)} (ignores shields).`;
     case "frost": return `${cap(who)} is frozen for ${ab.turns} turn${ab.turns > 1 ? "s" : ""}${ab.all ? " and cannot play at all" : ": it cannot attack"}. Fire thaws it; light thaws your own gently.`;
-    case "soak": return `${cap(who)} is soaked for ${ab.turns} turns: lightning hits it ${CH.SOAK_LIGHTNING}× harder, earth only ${CH.SOAK_EARTH}×, an ice hit flash-freezes it, and a fire hit does ${CH.STEAM_DMG}× and boils it into steam (the card misses ${Math.round(CH.STEAM_MISS * 100)}% of its attacks for a turn).`;
+    case "soak": return `${cap(who)} is soaked for ${ab.turns} turn${ab.turns > 1 ? "s" : ""}: lightning hits it ${CH.SOAK_LIGHTNING}× harder, earth only ${CH.SOAK_EARTH}×, an ice hit flash-freezes it, and a fire hit does ${CH.STEAM_DMG}× and boils it into steam (the card misses ${Math.round(CH.STEAM_MISS * 100)}% of its attacks for a turn).`;
     case "blind": return `${cap(who)} is blinded for ${ab.turns} turn${ab.turns > 1 ? "s" : ""}: it misses ${Math.round(CH.BLIND_MISS * 100)}% of its attacks, and a light hit on it deals ${CH.LIGHT_VS_BLIND}× once and ends the blindness.`;
     case "silence": return `${cap(who)} cannot use its skill for ${turnsTxt(ab.T)}.`;
     case "regen": return `${cap(who)} heals ${hp(ab.d * 3)} at the start of each of its turns for ${turnsTxt(ab.T)}.`;
@@ -4654,6 +4654,7 @@ function abilCands(A, s, u, ab, E) {
   const hit = (side, x) => arAtk(A, side, x) * AR.STRIKE, danger = x => x.hp + x.shield < (fo.length ? fo.reduce((a, f) => a + hit(1 - s, f.u), 0) / fo.length : 0) * 2.4;
   const reacts = (m, e) => !!REACT[m + ">" + e], push = (t, v) => { if (v > 0) out.push({ t, v }); }, ready = x => x.skcd <= 0;
   const needFoe = !fo.length, over = x => x.u;
+  const pwU = x => x.hp + x.shield + x.atk * 3, pwId = id => { const k = arCard(BY[id]); return k.hp * Hh * (AR.RHP[k.rar] || 1) + k.atk * X * 3; }, avgOf = ids => ids.length ? ids.reduce((a, id) => a + pwId(id), 0) / ids.length : 0;
   switch (ab.k) {
     case "dmg": {
       if (needFoe) break; const base = abilHit(A, s, u, ab, E), other = Math.max(3 * X, arAtk(A, s, u)) * (ab.aoe || 0) * E;
@@ -4667,7 +4668,7 @@ function abilCands(A, s, u, ab, E) {
     case "shield": { const amt = ab.v * Hh * E; if (!fo.length) break; if (ab.t === "none") push(0, al.reduce((a, x) => a + amt * (danger(x.u) ? 1.6 : .45), 0)); else for (const x of al) push(x.i, amt * (danger(x.u) ? 2.2 : .55)); break; }
     case "buff": { if (!fo.length) break; const g = x => ab.v * E * X * AR.STRIKE * (ab.T / per(x.u)) * (danger(x.u) ? .5 : 1); if (ab.t === "none") push(0, al.reduce((a, x) => a + g(x), 0)); else for (const x of al) push(x.i, g(x)); break; }
     case "haste": { if (!fo.length) break; const g = x => (x.u.hasteT > 0 ? 0 : hit(s, x.u) * (ab.T * E / per(x.u)) * (AR.SK.gale - 1) / AR.SK.gale) + (ab.reset && x.u.skcd > 0 ? 6 : 0); if (ab.t === "none") push(0, al.reduce((a, x) => a + g(x), 0)); else for (const x of al) push(x.i, g(x)); break; }
-    case "weaken": { const g = x => ab.v * E * X * AR.STRIKE * Math.min(1.5, ab.T / per(x.u)) * (x.u.wkT > 0 ? .2 : 1) + (ab.vuln ? ab.vuln * hit(s, u || {}) * 6 : 0); if (ab.t === "none") push(0, fo.reduce((a, x) => a + g(x), 0)); else for (const x of fo) push(x.i, g(x)); break; }
+    case "weaken": { const g = x => ab.v * E * X * AR.STRIKE * Math.min(1.5, ab.T / per(x.u)) * (x.u.wkT > 0 ? .2 : 1) + (ab.vuln ? ab.vuln * (u ? hit(s, u) : al.reduce((a, x) => a + hit(s, x.u), 0) / Math.max(1, al.length)) * 6 : 0); if (ab.t === "none") push(0, fo.reduce((a, x) => a + g(x), 0)); else for (const x of fo) push(x.i, g(x)); break; }
     case "vuln": { const mine = al.reduce((a, x) => a + hit(s, x.u), 0) / Math.max(1, fo.length), g = x => ab.m * E * mine * (ab.T / 3) * (x.u.vulnT > 0 ? .2 : 1); if (ab.t === "none") push(0, fo.reduce((a, x) => a + g(x), 0)); else for (const x of fo) push(x.i, g(x)); break; }
     case "slow": { const g = x => (x.u.slowT > 0 ? .2 : 1) * hit(1 - s, x.u) * ab.m * E * ab.T / per(x.u); if (ab.t === "none") push(0, fo.reduce((a, x) => a + g(x), 0)); else for (const x of fo) push(x.i, g(x)); break; }
     case "stun": { const g = x => (x.u.frozen > 0 ? 0 : hit(1 - s, x.u) * Math.min(1.4, ab.T * E / per(x.u)) * 1.1); if (ab.t === "none") push(0, fo.reduce((a, x) => a + g(x), 0)); else for (const x of fo) push(x.i, g(x)); break; }
@@ -4682,17 +4683,17 @@ function abilCands(A, s, u, ab, E) {
     case "cleanse": { const g = x => (x.u.mark ? (fo.some(f => reacts(x.u.mark.el, f.u.el)) ? 8 : 3) : 0) + (x.u.burn ? 8 : 0) + (x.u.poison ? 8 : 0) + (x.u.silT > 0 ? 5 : 0) + (x.u.slowT > 0 ? 4 : 0) + (x.u.wkT > 0 ? 5 : 0) + ab.v * Hh * E * (danger(x.u) ? 1.6 : .4); if (ab.t === "none") push(0, al.reduce((a, x) => a + g(x), 0)); else for (const x of al) push(x.i, g(x)); break; }
     case "mark": for (const f of fo) if (!f.u.mark) push(f.i, al.filter(m => reacts(ab.el, m.u.el)).length * AR.STRIKE * X * 2); break;
     case "pact": { if (!fo.length || !u || u.hp < u.max * .55) break; for (const x of al) push(x.i, ab.v * E * X * AR.STRIKE * (ab.T / per(x.u)) * (danger(x.u) ? .5 : 1) - u.max * ab.cost); break; }
-    case "fate": { const pile = (F.pile || []).filter(id => !isSkill(id)); if (!pile.length) break; const avg = pile.reduce((a, id) => a + (ckCard(BY[id]).atk * X * ckCard(BY[id]).hp * Hh) / 800, 0) / pile.length; for (const f of fo) { const pw = (f.u.atk * f.u.hp) / 800 + (f.u.passive === "phoenix" && !f.u.used ? 30 : 0); push(f.i, Math.max(0, pw - avg) * 1.4 + (ab.stun ? 4 : 0)); } break; }
-    case "trade": { const mine = al.slice().sort((p, q) => p.u.max - q.u.max)[0]; if (!mine) break; const give = ab.weakest || !u ? mine.u : u; for (const f of fo) push(f.i, ((f.u.atk * f.u.hp) - (give.atk * give.hp)) / 800 * 1.3 + (ab.heal ? 5 : 0)); break; }
-    case "siphon": { const e = Math.min(F.energy, ab.e * E); push(0, e * 5 + (S.energy + e > AR.EMAX ? -3 : 0)); break; }
+    case "fate": { const pile = (F.pile || []).filter(id => !isSkill(id)); if (!pile.length) break; const avg = ab.cheap ? Math.min(...pile.map(pwId)) : avgOf(pile); for (const f of fo) { const pw = pwU(f.u) + (f.u.passive === "phoenix" && !f.u.used ? 30 : 0) + f.u.pb.a * 3 + f.u.pb.h; push(f.i, Math.max(0, pw - avg) + (ab.stun ? 6 : 0)); } break; }
+    case "trade": { const mine = al.slice().sort((p, q) => p.u.max - q.u.max)[0]; if (!mine) break; const give = ab.weakest || !u ? mine.u : u; for (const f of fo) push(f.i, pwU(f.u) - pwU(give) + (ab.heal ? (f.u.max - f.u.hp) * ab.heal * .6 + f.u.max * ab.heal * .2 : 0) + (ab.stun ? 6 : 0)); break; }
+    case "siphon": { const e = A.tm ? ab.e * E : Math.min(F.energy, ab.e * E); push(0, e * 5 + (S.energy + e > AR.EMAX ? -3 : 0)); break; }
     case "raise": { const g = S.grave && S.grave[S.grave.length - 1]; if (!g) break; const k = ckCard(BY[g.cid || g]), slot = S.lane.findIndex(x => !x); if (slot < 0) break; push(slot, (k.atk * AR.ATKX * k.hp * Hh) / 800 * ab.v * 1.6 + 6); break; }
     case "tempo": { const e = ab.m * E * ab.T / AR.ERATE, room = AR.EMAX - S.energy; push(0, room < 2 ? 0 : Math.min(e, room + 2) * 4); break; }
     case "draw": { if (S.pile && S.pile.length) push(0, 3 + ab.cnt * 2); break; }
     case "energy": { const room = AR.EMAX - S.energy; if (room >= ab.e) push(0, ab.e * 5); break; }
     case "swap": {
-      const pw = id => (ckCard(BY[id]).atk * X * ckCard(BY[id]).hp * Hh) / 800, src = ab.src === "foe" ? F.pile : S.pile, pile = (src || []).filter(id => !isSkill(id));
-      const avg = ab.src === "any" ? 40 : pile.length ? pile.reduce((a, id) => a + pw(id), 0) / pile.length : 0; if (!avg) break;
-      for (const x of al) { const p = (x.u.atk * x.u.hp) / 800; if (p < avg * .7) push(x.i, (avg - p) * 1.3); } break;
+      const src = ab.src === "foe" ? F.pile : S.pile, pile = (src || []).filter(id => !isSkill(id));
+      const avg = ab.src === "any" ? avgOf(POOLALL.filter(c => !c.ex).map(c => c.id).filter((id, k) => k % 7 === 0)) : avgOf(pile); if (!avg) break;
+      for (const x of al) { const p = pwU(x.u); if (p < avg * .8) push(x.i, avg - p); } break;
     }
     case "frenzy": { if (!fo.length) break; for (const x of al) if (!x.u.nh && x.u.hp > x.u.max * .5) push(x.i, ab.m * hit(s, x.u) * 14); break; }
     case "tide": { const v = al.reduce((a, x) => a + Math.min(x.u.max - x.u.hp, x.u.max * ab.f) * (danger(x.u) ? 1.5 : 1), 0) - ab.m * 8; push(0, v); break; }
@@ -4750,11 +4751,11 @@ const CAMP = [
     foes: ["Roadside Scouts", "Cart Raiders", "Chief Brogan", "The Hollow Patrol", "The Mossbound Choir", "The Hesitant Wardens", "Old Bramble", "Plinth Militia", "High Lanternwarden Auralis", "The Lantern Judge"], sizes: [3, 4, 3] },
   { name: "The Ashen Wastes", sub: "Cinder plains, fox shrines and a mountain with a mouth", els: ["fire", "wind"], hint: "Fire then Wind splashes the lanes beside the target.", arcs: ["The Cinder Road", "The Ninefold Embers", "The Vault Below"],
     foes: ["Ember Hounds", "Cinder Marauders", "Kael, Emberbrand", "Pilgrim Pyres", "The Forgeguard", "The Cooled Smiths", "Yuzari, the Ninefold Flame", "Slag Crawlers", "Cindervault", "The Pyre Herald"], sizes: [3, 4, 3] },
-  { name: "Frostmere", sub: "A frozen pass, a silent court and a mountain's old promise", els: ["ice", "water"], hint: "Water then Ice freezes a card: it skips its next attack.", arcs: ["The Winter Spine", "The Quiet Court", "The Accord Beneath"],
+  { name: "Frostmere", sub: "A frozen pass, a silent court and a mountain's old promise", els: ["ice", "water"], hint: "Water soaks a card, and an ice hit on a soaked card freezes it solid. Earth shatters ice for extra damage.", arcs: ["The Winter Spine", "The Quiet Court", "The Accord Beneath"],
     foes: ["Snow Wolves", "Rimebound Pilgrims", "Rimefang, Winter's Maw", "The Hushed Guard", "Frozen Dancers", "Roan Redband", "Regent Ilsabet", "Accord Archivists", "Rime Wraiths", "Glaciarch, the Frozen Bulwark"], sizes: [3, 4, 3] },
-  { name: "The Tidal Ruins", sub: "Drowned stairs, a sunken choir and a hymn that is not a hymn", els: ["water", "lightning"], hint: "Water then Lightning is Conduct: ×1.5 damage.", arcs: ["The Drowned Stair", "The Sunken Choir", "The Lantern Tides"],
+  { name: "The Tidal Ruins", sub: "Drowned stairs, a sunken choir and a hymn that is not a hymn", els: ["water", "lightning"], hint: "Water soaks a card: lightning then hits it 1.5× harder.", arcs: ["The Drowned Stair", "The Sunken Choir", "The Lantern Tides"],
     foes: ["Reef Skulkers", "Stormcallers", "Nerissa, Tidecaller", "Drowned Pilgrims", "A Visit from the King", "Acolytes of the Tide", "The Choirmaster", "The Verger of Bells", "The Siren Choir", "Leviathan's Voice"], sizes: [3, 4, 3] },
-  { name: "The Hollow Crown", sub: "A road of broken crown, a court that never noticed it died, and a name cut from the last shard", els: ["light", "dark"], hint: "Light and Dark meet in Eclipse: bring one of each to burst a marked card.", arcs: ["The Splitting", "The Court of the Undying", "The Last Shard"],
+  { name: "The Hollow Crown", sub: "A road of broken crown, a court that never noticed it died, and a name cut from the last shard", els: ["light", "dark"], hint: "Dark blinds a card. A light hit on a blinded card deals extra damage and clears the blindness.", arcs: ["The Splitting", "The Court of the Undying", "The Last Shard"],
     foes: ["Gravewatch Sentinels", "Warden-Captain Hale", "The Gravewatch Sentinel", "Judicar Valen",
       "Ossian, the Hollow Warden", "A Court That Didn't Notice", "Morvane, the Undying Crown", "Gravewatch of the Archive",
       "The Hollow Prophet", "The Undying Court"], sizes: [4, 4, 2] },
@@ -4831,7 +4832,7 @@ function arUnit(A, cid) {
   const k = arCard(BY[cid]), spd = k.spd * (k.passive === "swift" ? AR.PS.swift : 1);
   const rm = AR.RHP[k.rar] || 1, hp = k.hp * AR.HPX * rm * (k.nudge || 1), atk = k.atk * AR.ATKX;
   return { uid: ++A.uid, cid, name: k.name, el: k.el, tribe: k.tribe, atk, hp, max: hp, cost: k.cost, spd, tm: k.tm, passive: k.passive, active: k.active, acost: k.acost, rar: k.rar,
-    cd: AR.IV / spd * .6, skcd: 0, lock: null, mark: null, frozen: 0, shield: 0, tmp: 0, tmpT: 0, pb: { a: 0, h: 0 }, pt: AR.GROW_T, sponge: k.passive === "sponge", spT: 0, fac: k.fac, n: 0, used: false, hasteT: 0, by: null, bys: 0, lv: 1, xp: 0, burn: null, poison: null, reg: null, slow: 0, slowT: 0, silT: 0, vuln: 0, vulnT: 0, wk: 0, wkT: 0, soakT: 0, blindT: 0, steamT: 0, erodeT: 0, groundT: 0, chargeT: 0, oc: false, dazzleT: 0, relightN: 0 };
+    cd: AR.IV / spd * .6, skcd: 0, lock: null, mark: null, frozen: 0, shield: 0, tmp: 0, tmpT: 0, pb: { a: 0, h: 0 }, pt: AR.GROW_T, sponge: k.passive === "sponge", spT: 0, fac: k.fac, n: 0, used: false, hasteT: 0, by: null, bys: 0, lv: 1, xp: 0, burn: null, poison: null, reg: null, slow: 0, slowT: 0, silT: 0, vuln: 0, vulnT: 0, wk: 0, wkT: 0, soakT: 0, blindT: 0, steamT: 0, erodeT: 0, groundT: 0, chargeT: 0, oc: false, dazzleT: 0, relightN: 0, pl: 0, extra: 0, extraNext: 0 };
 }
 function arNew(deck0, deck1, o = {}) {
   const A = { t: 0, tick: 0, uid: 0, seed: o.seed != null ? o.seed : 20261111, over: false, winner: null, ev: [], log: [], q: [], seq: [0, 0], ui: !!o.ui, level: o.level || [1, 1], mode: o.mode || {}, horizon: null, s: [] }; A.init = { d: [deck0.slice(), deck1.slice()], lv: A.level.slice(), seed: A.seed, mode: A.mode };
@@ -5242,7 +5243,7 @@ function tuCmd(A, s, c) {
   if (c.k === "atk" || c.k === "skill") {
     const u = S.lane[c.i]; if (!u) return no("No card there."); const atk = c.k === "atk";
     if (!tuCanAct(u, atk)) return no(u.wait ? "This card waits until next turn." : "This card cannot do that now.");
-    if (u.pl + tuPlansOf(A, u) >= 1 + (u.extra || 0)) return no("This card has already played.");
+    if ((u.pl || 0) + tuPlansOf(A, u) >= 1 + (u.extra || 0)) return no("This card has already played.");
     if (atk) {
       if (TU.FIRST_NOATK && A.round === 1 && s === A.first) return no("No normal attacks on the first turn. Use skills."); const cost = tuAtkCost(u); if (S.energy < cost) return no("Not enough energy."); if (!tuAtkTargets(A, s).includes(c.t) && !(c.t >= 10 && c.t < 20 && tuThawOk(A, s, u, c.t - 10))) return no("Pick an enemy card.");
       S.energy -= cost; A.plans.push({ s, u, k: "atk", t: c.t, cost });
@@ -5348,13 +5349,13 @@ function tuAiNext(A, s) {
   A.aiCards = A.aiCards || { r: -1, n: 0 }; if (A.aiCards.r !== A.round * 2 + s) A.aiCards = { r: A.round * 2 + s, n: 0 };
   if (A.aiCards.n < 2) for (let b = 0; b < S.bench.length; b++) {
     const h = S.bench[b]; if (!h || !h.skill) continue; const ab = ABIL[SKC[h.sid].ab]; if (!ab) continue;
-    const best = abilCands(A, s, null, ab, 1).filter(x => abilOK(A, s, null, ab, x.t)).sort((p, q) => q.v - p.v)[0]; if (!best || best.v / Math.max(1, ab.c) < (lvl >= 2 ? AR.AI_TH : 2.2)) continue;
+    const best = abilCands(A, s, null, ab, 1).filter(x => abilOK(A, s, null, ab, x.t)).sort((p, q) => q.v - p.v)[0]; if (!best || best.v / Math.min(3, Math.max(1, ab.c)) < (lvl >= 2 ? AR.AI_TH : 2.2)) continue;
     A.aiCards.n++; return ab.t === "none" ? { k: "play", b } : { k: "play", b, t: best.t };
   }
   // 3. the best play for each card that can still act, ranked by value per energy
   const tg = tuAtkTargets(A, s), opts = [];
   for (const { u, i } of live) {
-    if (u.wait || u.hp <= 0 || A.aiSkip[u.uid] === A.round * 2 + s) continue; if (u.pl + tuPlansOf(A, u) >= 1 + (u.extra || 0)) continue;
+    if (u.wait || u.hp <= 0 || A.aiSkip[u.uid] === A.round * 2 + s) continue; if ((u.pl || 0) + tuPlansOf(A, u) >= 1 + (u.extra || 0)) continue;
     if (tuCanAct(u, true)) { const d = arAtk(A, s, u) * TU.ATTACK, cost = tuAtkCost(u); if (S.energy >= cost) for (const t of tg) {
       let v; if (t < 0) v = d * 1.4; else { const T = F.lane[t], hpT = T.hp + T.shield, rx = chMul(T, u.el) * (u.el === "wind" && u.groundT > 0 ? CH.GROUND_WIND : 1), dd = d * rx; v = Math.min(hpT, dd) + (hpT <= dd ? T.max * .6 + T.atk * .5 : 0); if (u.el === "lightning" && T.chargeT > 0) v += d * CH.ARC * [F.lane[t - 1], F.lane[t + 1]].filter(Boolean).length; if (u.el === "lightning" && T.fac === "M" && !T.oc) v -= 3; if (u.el === "dark" && T.dazzleT > 0) v += d * .4 * Math.min(CH.RELIGHT_MAX, T.relightN * CH.RELIGHT_MUL); }
       opts.push({ u, i, k: "atk", t, v, cost, r: v / cost }); }
@@ -5372,7 +5373,7 @@ function tuAiNext(A, s) {
 /* run a whole fight between two computer players (the balance harness uses this) */
 function tuSim(deck0, deck1, lv0 = 1, lv1 = 1, seed, o = {}) {
   const A = tuNew(deck0, deck1, Object.assign({ level: [lv0, lv1], seed }, o)); let guard = 0;
-  while (!A.over && guard++ < 4000) { const s = A.cur; let n = 0; for (;;) { const c = tuAiNext(A, s); const r = tuCmd(A, s, c); if (c.k === "end" || A.over || !r.ok || ++n > 60) { if (!r.ok && c.k !== "end" && !A.over) tuCmd(A, s, { k: "end" }); break; } } }
+  while (!A.over && guard++ < 4000) { const s = A.cur; let n = 0; for (;;) { const c = tuAiNext(A, s); const r = tuCmd(A, s, c); if (c.k === "end" || A.over || !r.ok || ++n > 60) { if (c.k !== "end" && !A.over && A.cur === s) tuCmd(A, s, { k: "end" }); break; } } }
   return A;
 }
 
@@ -5381,7 +5382,7 @@ function tuBoss(A, boss) { if (!boss) return; if (boss.core) A.s[1].core += boss
 /* one command of the computer's turn, the same on the screen (with pauses) and on the server re-run. Returns { c, r, done }. */
 function tuAiStep(A, s, pre) {
   A.aiN = (A.aiN || 0) + 1; const c = tuAiNext(A, s); if (pre) pre(c); const r = tuCmd(A, s, c); let done = c.k === "end" || A.over || !r.ok || A.aiN > 60;
-  if (done && !r.ok && c.k !== "end" && !A.over) tuCmd(A, s, { k: "end" }); if (done) A.aiN = 0; return { c, r, done };
+  if (done && c.k !== "end" && !A.over && A.cur === s) tuCmd(A, s, { k: "end" }); if (done) A.aiN = 0; return { c, r, done };
 }
 /* a command object from a recorded [k, i, t, b, l]: only the fields that were set */
 function tuMk(k, i, t, b, l) { const c = { k }; if (i != null) c.i = i; if (t != null) c.t = t; if (b != null) c.b = b; if (l != null) c.l = l; return c; }
@@ -5504,7 +5505,7 @@ function viewCamp(v) {
 function campSheet(ch, k) {
   const c = CAMP[ch], n = c.foes.length, deck = campDeck(ch, k), first = !(P.camp.cl[ch + "-" + k]), boss = campPos(ch, k).boss, fin = k === n - 1, bb = campBoss(k, ch), ep = typeof storyEp === "function" ? storyEp(ch, k) : null;
   const prize = fin ? `${ECON.campBoss} coins and ${ECON.region.gems} gems` : boss ? `${ECON.campBoss} coins` : `${ECON.campFirst} coins`;
-  openSheet(`<span class="ribbon">${esc(c.foes[k]).toUpperCase()}</span><p class="note" style="text-align:center;margin:0 0 8px">Season ${ch + 1} · Episode ${k + 1}${ep ? ": " + esc(ep.t) : ""}<br>${esc(c.name)} · ${c.els.map(e => `<span class="elchip el-${e}">${elIco(e)}${EL[e][0]}</span>`).join(" + ")}${boss ? ` · boss: +${bb.core} core, +1 energy` : ""}</p><p class="note" style="margin:0 0 4px;text-align:center">THEIR DECK: 12 cards incl. skill cards, 5 creatures start on the field</p><div class="kd6">${deck.map(id => kcardMini(id)).join("")}</div><p class="note" style="text-align:center;margin:10px 0 0">${esc(c.hint)}</p><p class="note" style="text-align:center;margin:4px 0 0">${first ? "First win: " + prize + " and 30 XP." : "Beaten. A win pays " + ECON.campRepeat + " coins."}</p><div class="row c" style="margin-top:12px"><button class="btn yellow big" data-ck="campGo" data-ch="${ch}" data-k="${k}">FIGHT</button>${ep ? `<button class="btn" data-ck="storyEp" data-ch="${ch}" data-k="${k}">Story</button>` : ""}<button class="btn dark" data-act="closeModal">Back</button></div>`);
+  openSheet(`<span class="ribbon">${esc(c.foes[k]).toUpperCase()}</span><p class="note" style="text-align:center;margin:0 0 8px">Season ${ch + 1} · Episode ${k + 1}${ep ? ": " + esc(ep.t) : ""}<br>${esc(c.name)} · ${c.els.map(e => `<span class="elchip el-${e}">${elIco(e)}${EL[e][0]}</span>`).join(" + ")}${boss ? ` · boss: +${bb.core} health, +1 energy` : ""}</p><p class="note" style="margin:0 0 4px;text-align:center">THEIR DECK: 12 cards incl. skill cards, 5 creatures start on the field</p><div class="kd6">${deck.map(id => kcardMini(id)).join("")}</div><p class="note" style="text-align:center;margin:10px 0 0">${esc(c.hint)}</p><p class="note" style="text-align:center;margin:4px 0 0">${first ? "First win: " + prize + " and 30 XP." : "Beaten. A win pays " + ECON.campRepeat + " coins."}</p><div class="row c" style="margin-top:12px"><button class="btn yellow big" data-ck="campGo" data-ch="${ch}" data-k="${k}">FIGHT</button>${ep ? `<button class="btn" data-ck="storyEp" data-ch="${ch}" data-k="${k}">Story</button>` : ""}<button class="btn dark" data-act="closeModal">Back</button></div>`);
 }
 /* ----- How to play: pages, each with a real screenshot of the game (art_new/tut_*) ----- */
 let RUL = { p: 0 };
@@ -5514,7 +5515,7 @@ const RULES_PAGES = [
   { t: "Energy", img: "energy", h: `<p>Every turn starts with <b>10 energy</b>. Normal attack: <b>1</b>. A creature's skill: the number on its menu. Swap: free. Draw: 3.</p><p>Each card can act <b>once per turn</b>. Unspent energy is not kept. The second player gets <b>+2 energy</b> on round 1; the first player starts with 7, cannot use normal attacks and may play at most 2 damage skills, on different cards.</p>` },
   { t: "Make a play", img: "menu", h: `<p><b>Tap</b> one of your cards, then tap the card you want to affect. A panel shows <b>Attack</b> and the card's <b>Skill</b> with their costs. Confirm the one you want.</p><p>Or <b>drag</b> your card onto the target. Planned plays glow yellow; when you press <b>End turn</b> they happen, fastest card first.</p>` },
   { t: "Read a card", img: "hold", h: `<p><b>Hold</b> any card, yours or the enemy's, to read its stats, skills and what is affecting it. Let go to close it.</p><p>Skill cards in your hand work the same way, and any enemy card can be attacked.</p>` },
-  { t: "Effects and elements", img: "status", h: `<p>Effects show on the card itself: fire, frost, poison, shock, a ward with its remaining points, weakened, exposed, slowed, silenced, attack up, haste, frenzy. Hold the card to read what each does.</p><p>A hit marks its target with the attacker's element for 2 turns. Hit a marked card with a reacting element for a bonus: Water then Lightning (Conduct), Ice then Fire (Melt), Wind then Earth (Sandblast), Water then Ice (Freeze), Fire then Wind (Blaze), Light and Dark (Eclipse).</p>` },
+  { t: "Effects and elements", img: "status", h: `<p>Effects show on the card itself: fire, frost, poison, shock, a ward with its remaining points, weakened, exposed, slowed, silenced, attack up, haste, frenzy, and the element statuses below. Hold the card to read what each does.</p><p><b>Element chains.</b> <b>Ice</b> freezes. <b>Water</b> soaks: lightning then hits it ${CH.SOAK_LIGHTNING}×, earth only ${CH.SOAK_EARTH}×, ice flash-freezes it, and fire turns the water to <b>steam</b> (${CH.STEAM_DMG}× damage, and the steamed card misses ${Math.round(CH.STEAM_MISS * 100)}% of its attacks). <b>Dark</b> blinds: a blinded card misses ${Math.round(CH.BLIND_MISS * 100)}% of its attacks, and a light hit on it deals ${CH.LIGHT_VS_BLIND}× once and clears it, but leaves it dazzled, so the next dark hit blinds it twice as long.</p><p><b>Earth</b> shatters a frozen card (${CH.SHATTER}×) and weighs its target down, so its own wind attacks do ${CH.GROUND_WIND}×. <b>Wind</b> charges the air: lightning on a charged card arcs to its neighbours (${CH.ARC}×), and wind strips an earth card's ward, so its next hit takes ${CH.ERODE}×. <b>Lightning</b> on one of your own Mechanical cards overcharges it: +${CH.OVERCHARGE_E} energy next turn.</p><p><b>Your own cards.</b> A fire or light card can thaw your frozen card (light also heals it). Fire and lightning on your own cards deal ${Math.round(CH.FRIENDLY * 100)}% damage. Two older reactions still work through element marks: Wind then Earth (Sandblast) and Fire then Wind (Blaze).</p>` },
   { t: "Winning", img: "core", h: `<p>Any enemy card can be attacked. When the enemy has <b>no cards left in play</b>, their player glows gold: pick one of your cards, then tap the enemy player to hit them directly.</p><p>Cards also grow during a match: striking, using skills, taking hits and winning kills fill a level bar; at level 2 a card is stronger, and at level 3 its skill is enhanced.</p>` },
   { t: "Online matches", img: "", h: `<p>Ranked and private matches against another player use the <b>live board</b>: cards strike by themselves, each with a target habit (Nearest, Weakest, Strongest, Opposite or Support-first). Tap one of your cards, then an enemy, to lock its target.</p><p>Energy refills over time (max 10). Bringing a creature in costs 2, draw costs 4, and the match lasts 3:00. After one minute every card gains attack every 10 seconds.</p>` },
 ];
@@ -5689,10 +5690,12 @@ async function ckFight(auto) {
 }
 /* ----- rewards by mode ----- */
 /* a fight the server did not verify (offline, the tutorial, or a direct connection between two phones): the result is shown, nothing is earned */
+/* how a turn-based fight ended, in words (a fight decided by the round limit otherwise shows only 40 to 40) */
+function ckWhyText() { const w = G && G.why; return w === "rounds" ? "Round limit reached: more health left wins" : w === "health" ? "Round limit reached, health tied: the cards' remaining health decided it" : w === "resigned" ? "You gave up" : w === "missed" ? "Two turns missed in a row" : ""; }
 function ckResultPlain() {
   const w = G.winner, win = w === ME, draw = w === -1, tut = G.mode && G.mode.tut; (draw && sfx("draw"));
-  openSheet(`<div class="res ${win ? "win" : draw ? "draw" : "lose"}"><b class="rtitle">${win ? "VICTORY" : draw ? "DRAW" : "DEFEAT"}</b><small class="rsub">${G.arena ? "Match time " + arClock(G.time) : ""}</small>` +
-    `<div class="rcores"><div class="me"><small>YOU</small><b>${Math.max(0, Math.ceil(G.s[ME].core))}</b></div><i>CORE</i><div class="foe"><small>${esc(((G.arena && AM && AM.opp) || "FOE").toString().toUpperCase().slice(0, 9))}</small><b>${Math.max(0, Math.ceil(G.s[1 - ME].core))}</b></div></div>` +
+  openSheet(`<div class="res ${win ? "win" : draw ? "draw" : "lose"}"><b class="rtitle">${win ? "VICTORY" : draw ? "DRAW" : "DEFEAT"}</b><small class="rsub">${G.arena ? "Match time " + arClock(G.time) : ckWhyText()}</small>` +
+    `<div class="rcores"><div class="me"><small>YOU</small><b>${Math.max(0, Math.ceil(G.s[ME].core))}</b></div><i>${G.arena ? "CORE" : "HEALTH"}</i><div class="foe"><small>${esc((G.oppName || (G.arena && AM && AM.opp) || "FOE").toString().toUpperCase().slice(0, 9))}</small><b>${Math.max(0, Math.ceil(G.s[1 - ME].core))}</b></div></div>` +
     `<p class="rnote">${tut ? "Tutorial complete. Real fights earn rewards." : "This fight was not verified by the server (no connection, or a direct link between two phones), so it earns no rewards."}</p></div><div class="row c" style="margin-top:14px"><button class="btn dark" data-ck="leave">Continue</button></div>`);
   lockSheet();
 }
@@ -5717,8 +5720,8 @@ function ckResult() {
   const opp = mode.kind === "online" && AM && AM.opp ? String(AM.opp) : "", again = opp ? `<button class="btn sm dark" data-me="rep" data-n="${esc(opp)}">Report</button><button class="btn sm dark" data-me="blk" data-n="${esc(opp)}">Block</button>` : mode.kind === "online" || G.online ? "" : (mode.kind === "camp" && win && typeof campNext === "function" && campNext() ? `<button class="btn yellow" data-ck="nextStage">Next stage ▶</button><button class="btn sm dark" data-ck="rematch">Again</button>` : `<button class="btn yellow" data-ck="rematch">${mode.kind === "camp" ? "Again" : "Rematch"}</button>`);
   const chip = (cls, icon, n, lab) => `<div class="rchip ${cls}"><span class="ri">${icon}</span><b data-n="${parseInt(String(n).replace(/\D/g, ""), 10)}">${n}</b><small>${lab}</small></div>`;
   const xpPct = (lv, x) => Math.min(100, Math.round(100 * x / need(lv))), xpBar = xp ? `<div class="rxp"><small id="rxpl">Level ${lv0}</small><div class="bar"><i id="rxpi" style="width:${xpPct(lv0, xp0)}%"></i></div></div>` : "";
-  openSheet(`<div class="res ${win ? "win" : draw ? "draw" : "lose"}"><b class="rtitle">${win ? "VICTORY" : draw ? "DRAW" : "DEFEAT"}</b><small class="rsub">${G.arena ? "Match time " + arClock(G.time) : "Round " + Math.min(G.round, CK.MAXR)}</small>` +
-    `<div class="rcores"><div class="me"><small>YOU</small><b>${Math.max(0, Math.ceil(G.s[ME].core))}</b></div><i>CORE</i><div class="foe"><small>${esc(((G.arena && AM && AM.opp) || "FOE").toString().toUpperCase().slice(0, 9))}</small><b>${Math.max(0, Math.ceil(G.s[1 - ME].core))}</b></div></div>` +
+  openSheet(`<div class="res ${win ? "win" : draw ? "draw" : "lose"}"><b class="rtitle">${win ? "VICTORY" : draw ? "DRAW" : "DEFEAT"}</b><small class="rsub">${G.arena ? "Match time " + arClock(G.time) : ckWhyText() || "Round " + Math.min(G.turns || G.round, TU.MAXR)}</small>` +
+    `<div class="rcores"><div class="me"><small>YOU</small><b>${Math.max(0, Math.ceil(G.s[ME].core))}</b></div><i>${G.arena ? "CORE" : "HEALTH"}</i><div class="foe"><small>${esc((G.oppName || (G.arena && AM && AM.opp) || "FOE").toString().toUpperCase().slice(0, 9))}</small><b>${Math.max(0, Math.ceil(G.s[1 - ME].core))}</b></div></div>` +
     `<div class="rrow">${coins ? chip("g", ic("coin", ""), "+" + coins, "coins") : ""}${gems ? chip("p", ic("gem", ""), "+" + gems, "gems") : ""}${xp ? chip("x", ic("xp", ""), "+" + xp, "xp") : ""}</div>` +
     `${extra ? `<p class="rnote">${esc(extra)}</p>` : ""}${ups.length ? `<p class="rnote up">${ups.map(esc).join("<br>")}</p>` : ""}${xpBar}</div><div class="row c" style="margin-top:14px">${again}<button class="btn dark" data-ck="leave">Continue</button></div>`);
   lockSheet(); resAnim(xp, xpPct, lv0); if (promo && typeof promoFx === "function") promoFx(promo);
@@ -9242,15 +9245,17 @@ let TN = null;
 const tnEsc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const tnSleep = ms => new Promise(r => setTimeout(r, uiMotion() ? ms : Math.min(ms, 80)));
 async function tnStart(level, mode = { kind: "practice" }) {
-  ckInit(); const d = P.cd[P.cdi], err = ckDeckOk(d.cards); if (err) return toast(err); if (!uiOnce("arStart", 1500)) return;
+  ckInit(); const d = mode.tutDeck ? { cards: mode.tutDeck } : P.cd[P.cdi], err = ckDeckOk(d.cards); if (err) return toast(err); if (!uiOnce("arStart", 1500)) return;
   let sv = null; if (typeof matchStart === "function" && !mode.offline) { toast("Setting up the fight…"); sv = await matchStart(mode, level); if (sv && sv.refused) return toast(sv.err || "The server refused that fight."); }
   if (sv) { level = sv.level; if (mode.kind === "ranked") mode.opp = sv.opp; } else if (!mode.offline && typeof ACC !== "undefined" && ACC && typeof srvOn === "function" && srvOn() && typeof arOfflineAsk === "function") return arOfflineAsk(level, mode);
   else if (typeof ACC !== "undefined" && !mode.tut) toast(mode.offline ? "Playing without rewards: this fight is not verified." : "Not signed in: this fight is not verified and earns no rewards.");
   const foe = sv ? sv.foe : (mode.deck || ckAiDeck(level, mode.arch)), seed = sv ? sv.seed : (Math.random() * 2147483647) | 0;
-  const A = tuNew(d.cards, foe, { ui: true, level: [2, level], mode, seed }); tuBoss(A, { core: mode.core || 0, eMul: mode.energy ? 1 : 0 });
+  let A = tuNew(d.cards, foe, { ui: true, level: [2, level], mode, seed }); if (mode.tut) for (let k = 1; k < 40 && A.cur === 0; k++) A = tuNew(d.cards, foe, { ui: true, level: [2, level], mode, seed: (seed + 7919 * k) & 0x7fffffff });   // the tutorial: the trainer moves first, so the player's first turn allows every play
+  tuBoss(A, { core: mode.core || 0, eMul: mode.energy ? 1 : 0 });
   ME = 0; G = { arena: false, over: false, phase: "arena", online: false, mode, level: level || 0, winner: null, round: 1, time: 0, s: [{ core: A.s[0].core }, { core: A.s[1].core }], speed: 1, verified: !!sv };
-  AM = { A, me: 0, net: null, speed: 1, auto: false, sel: null, mode: null, drag: null, last: 0, acc: 0, sig: "", done: false, maxCore: [A.s[0].core, A.s[1].core], opp: mode.kind === "camp" ? CAMP[mode.ch].foes[mode.k] : mode.kind === "ranked" ? "RANKED" : "ENEMY", tut: null, intro: null };
-  TN = { A, sel: null, act: null, rec: [], busy: true, mid: sv ? sv.mid : null, deck: d.cards.slice(), opp: mode.kind === "camp" ? CAMP[mode.ch].foes[mode.k] : mode.kind === "ranked" ? "RANKED" : "ENEMY", maxCore: [A.s[0].core, A.s[1].core], logAt: 0, t0: 0, tid: 0, msg: "" };
+  AM = { A, me: 0, net: null, speed: 1, auto: false, sel: null, mode: null, drag: null, last: 0, acc: 0, sig: "", done: false, maxCore: [A.s[0].core, A.s[1].core], opp: mode.tut ? "TRAINER" : mode.kind === "camp" ? CAMP[mode.ch].foes[mode.k] : mode.kind === "ranked" ? "RANKED" : "ENEMY", tut: null, intro: null };
+  TN = { A, sel: null, act: null, rec: [], busy: true, mid: sv ? sv.mid : null, deck: d.cards.slice(), opp: mode.tut ? "TRAINER" : mode.kind === "camp" ? CAMP[mode.ch].foes[mode.k] : mode.kind === "ranked" ? "RANKED" : "ENEMY", maxCore: [A.s[0].core, A.s[1].core], logAt: 0, t0: 0, tid: 0, msg: "" };
+  if (mode.tut) TN.tut = AM.tut = { step: -1, cmds: {}, replay: !!mode.replay };
   $("#ck").hidden = false; closeModal(); musicMode("match"); if (typeof arenaBg === "function") arenaBg(A); arBuild(); $("#ck").classList.add("tnmode"); tnOrbVars();
   tnRender(); await tnCoin(); TN.logAt = A.log.length; await tnBeginTurn();
 }
@@ -9259,7 +9264,7 @@ const tnIco = (k, cls = "") => (typeof art2 === "function" && art2("icon", k)) ?
 async function tnCoin() {
   const A = TN.A, mine = A.first === 0, root = $("#ck"), d = document.createElement("div"); d.className = "tncoin"; const h = tnIco("coinheads", "face f"), t = tnIco("cointails", "face b");
   d.innerHTML = `<div class="tcn-in"><div class="tcn-c ${mine ? "heads" : "tails"}">${h || '<span class="face f">YOU</span>'}${t || '<span class="face b">FOE</span>'}</div><b class="tcn-t">Coin flip</b></div>`; root.appendChild(d); sfx("coinFlip");
-  await tnSleep(1700); sfx("coinLand"); d.querySelector(".tcn-t").textContent = mine ? "You go first" : "The opponent goes first"; sfx(mine ? "ok" : "tap"); await tnSleep(1200); d.remove();
+  await tnSleep(1700); sfx("coinLand"); d.querySelector(".tcn-t").textContent = mine ? "You go first" : "The opponent goes first"; sfx(mine ? "go" : "tap"); await tnSleep(1200); d.remove();
 }
 function tnCardHtml(u, s, i, o = {}) {
   if (!u) return `<div class="tc empty ${o.tgt ? "tgt" : ""}" data-tn="${o.kind}" data-s="${s}" data-i="${i}"><span>${o.kind === "lane" && s === 0 ? "+" : ""}</span></div>`;
@@ -9458,7 +9463,7 @@ document.addEventListener("pointerdown", tnPtrDown); document.addEventListener("
 document.addEventListener("contextmenu", e => { if (TN && e.target.closest && e.target.closest("#ck .slot")) e.preventDefault(); });
 /* run a command for me: record it for the server, show the engine's refusal if there is one */
 function tnDo(k, i, t, b, l) {
-  const c = tuMk(k, i, t, b, l), r = tuCmd(TN.A, 0, c); if (!r.ok) { toast(r.err || "Not possible."); return false; } TN.rec.push([k, i == null ? null : i, t == null ? null : t, b == null ? null : b, l == null ? null : l]); TN.sel = null; TN.act = null; tnHint(""); tnMenuClose(); sfx("tap"); tnRender(); return true;
+  const c = tuMk(k, i, t, b, l), r = tuCmd(TN.A, 0, c); if (!r.ok) { toast(r.err || "Not possible."); return false; } if (TN.tut) TN.tut.cmds[k] = (TN.tut.cmds[k] || 0) + 1; TN.rec.push([k, i == null ? null : i, t == null ? null : t, b == null ? null : b, l == null ? null : l]); TN.sel = null; TN.act = null; tnHint(""); tnMenuClose(); sfx("tap"); tnRender(); if (TN.tut && typeof tutTick === "function") tutTick(); return true;
 }
 async function tnClick(e) {
   if (!TN) return; const ab0 = e.target.closest && e.target.closest("[data-ar]"); if (ab0 && ab0.dataset.ar === "log") return tnLogToggle(); if (ab0 && ab0.dataset.ar === "draw") return tnClickK("draw"); if (ab0 && ab0.dataset.ar === "menu") return tnClickK("menu");
@@ -9467,7 +9472,7 @@ async function tnClick(e) {
 async function tnClickK(k) {
   const A = TN.A;
   if (k === "menu") return openSheet(`<h2 class="fat">PAUSED</h2><div class="row c" style="margin-top:10px"><button class="btn red" data-tn="leave">Give up</button><button class="btn yellow" data-act="closeModal">Resume</button></div>`);
-  if (k === "leave") { closeModal(); TN.busy = true; TN.left = true; A.over = true; A.winner = 1; A.why = "resigned"; return tnFinish(); }
+  if (k === "leave") { if (TN.fin) return; closeModal(); TN.busy = true; TN.left = true; A.over = true; A.winner = 1; A.why = "resigned"; return tnFinish(); }
   if (!tnMine()) return;
   if (k === "draw") return tnDo("draw");
   if (k === "end") { tnMenuClose(); return tnEndTurn(); }
@@ -9485,32 +9490,33 @@ function tnApplySnap(sn) { const A = TN.A; for (const s of [0, 1]) { A.s[s].lane
 function tnRelease() { const A = TN.A, r = TN.real; if (!r) return; for (const s of [0, 1]) { A.s[s].lane.splice(0, 5, ...r.lane[s]); A.s[s].core = r.core[s]; } for (const [u, v] of r.st) Object.assign(u, v); TN.real = null; A.snaps = null; }
 async function tnPlayEvents() {
   const A = TN.A, evs = A.ev.slice(); A.ev = []; const snaps = A.snaps; if (!TN.real) tnHold(); if (!evs.length || !snaps) { tnRelease(); return; }
-  tnRender(); await tnSleep(250); let cur = [];
+  tnRender(); await tnSleep(250); if (!TN) return; let cur = [];
   for (const e of evs) {
     if (!TN) return;
     if (e.t !== "snap") { cur.push(e); continue; }
     A.ev = cur; cur = []; arEvents(performance.now()); AM.sfxAt = 0; const sk = A.ev.length; A.ev = [];
-    await tnSleep(300); tnApplySnap(snaps[e.k]); tnRender(); await tnSleep(620);
+    await tnSleep(300); if (!TN) return; tnApplySnap(snaps[e.k]); tnRender(); await tnSleep(620);
   }
   A.ev = cur; if (cur.length) { arEvents(performance.now()); A.ev = []; }
   tnRelease(); tnRender();
 }
 async function tnShowLog() {   // the engine's log since the last call, one line at a time
   const A = TN.A; const lines = A.log.slice(Math.max(0, A.log.length - (A.log.length - TN.logAt))).filter(l => l.k !== "turn"); TN.logAt = A.log.length;
-  await tnPlayEvents(); tnRender();
-  for (const l of lines.slice(-4)) { TN.msg = l.t; const m = $("#armsg"); if (m) m.textContent = l.t; await tnSleep(950); }
-  TN.msg = ""; tnRender();
+  await tnPlayEvents(); if (!TN) return; tnRender();
+  for (const l of lines.slice(-4)) { if (!TN) return; TN.msg = l.t; const m = $("#armsg"); if (m) m.textContent = l.t; await tnSleep(950); }
+  if (!TN) return; TN.msg = ""; tnRender();
 }
 async function tnBeginTurn() {
-  if (TN && TN.A.round === 1 && !TN.goDone) { TN.goDone = 1; sfx("go"); }
+  if (!TN || TN.fin) return; if (TN.A.round === 1 && !TN.goDone) { TN.goDone = 1; sfx("go"); }
   const A = TN.A; TN.busy = true; tnRender(); if (A.over) return tnFinish(); TN.logAt = A.log.length;
-  if (A.cur === 0) { tnBanner(A.round === 1 ? "Round 1" : "Round " + A.round, "Your turn"); sfx("turn"); await tnSleep(700); TN.busy = false; TN.t0 = Date.now(); tnTimerStart(); tnRender(); }
-  else { tnBanner("Opponent's turn"); sfx("foeTurn"); await tnSleep(700); await tnAiTurn(); }
+  if (A.cur === 0) { tnBanner(A.round === 1 ? "Round 1" : "Round " + A.round, "Your turn"); sfx("turn"); await tnSleep(700); if (!TN || TN.fin) return; TN.busy = false; TN.t0 = Date.now(); tnTimerStart(); tnRender(); if (TN.tut && typeof tutTick === "function") tutTick(); }
+  else { tnBanner("Opponent's turn"); sfx("foeTurn"); await tnSleep(700); if (!TN || TN.fin) return; await tnAiTurn(); }
 }
 function tnTimerStart() { clearInterval(TN.tid); TN.tid = setInterval(() => { if (!TN || !TN.A || TN.A.cur !== 0 || TN.busy) return; const left = Math.max(0, TU.TIMER_LONG - Math.floor((Date.now() - TN.t0) / 1000)); TN.timerTxt = Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0"); const sg = $("#arsurge"); if (sg) sg.textContent = (TN.A.round >= TU.SURGE_AT ? "SURGE · " : "") + "your turn · " + TN.timerTxt; if (left <= 0) tnEndTurn(); }, 500); }
 async function tnEndTurn() {
   const A = TN.A; if (!(A.cur === 0 && !A.over) || TN.busy) return; TN.busy = true; TN.sel = null; TN.act = null; clearInterval(TN.tid); TN.logAt = A.log.length;
-  TN.rec.push(["end", null, null, null, null]); tuEnd(A); tnHold(); tnRender(); await tnShowLog(); if (A.over) return tnFinish(); await tnBeginTurn();
+  if (TN.tut) { TN.tut.cmds.end = 1; if (typeof tutTick === "function") tutTick(); }
+  TN.rec.push(["end", null, null, null, null]); tuEnd(A); tnHold(); tnRender(); await tnShowLog(); if (!TN || TN.fin) return; if (A.over) return tnFinish(); await tnBeginTurn();
 }
 /* what the computer is about to do, in words and (for a skill card) as the card itself, held long enough to read */
 function tnAiDescribe(c) {
@@ -9528,17 +9534,17 @@ function tnAnnounce(o, ms) {
 }
 async function tnAiTurn() {
   const A = TN.A; TN.logAt = A.log.length; let guard = 0;
-  while (!A.over && A.cur === 1 && guard++ < 200) {
+  while (TN && !TN.fin && !A.over && A.cur === 1 && guard++ < 200) {
     let ann = null; const x = tuAiStep(A, 1, c => { if (c.k !== "end") ann = tnAiDescribe(c); }); if (A.snaps) tnHold(); tnRender();
     if (x.c.k !== "end" && ann) { const ms = ann.card ? 2300 : ann.p ? 1700 : 1250; TN.msg = ann.h; const m = $("#armsg"); if (m) m.textContent = ann.h; tnAnnounce(ann, uiMotion() ? ms : 120); await tnSleep(ms); }
-    if (x.done) break;
+    if (!TN || TN.fin) return; if (x.done) break;
   }
-  await tnShowLog(); if (A.over) return tnFinish(); await tnBeginTurn();
+  if (!TN || TN.fin) return; await tnShowLog(); if (!TN || TN.fin) return; if (A.over) return tnFinish(); await tnBeginTurn();
 }
 async function tnFinish() {
-  const A = TN.A; clearInterval(TN.tid); if (typeof arenaStop === "function") arenaStop(1.2); TN.busy = true; tnRender(); const w = A.winner; tnBanner(w === -1 ? "DRAW" : w === 0 ? "VICTORY" : "DEFEAT", ""); if (typeof bgStop === "function") bgStop(); if (w === -1) sfx("tap"); else if (typeof jingle === "function") jingle(w === 0 ? "victory" : "defeat"); else sfx(w === 0 ? "victory" : "defeat"); if (w === 0 && typeof fxConfetti === "function") fxConfetti(); await tnSleep(1900);
+  if (!TN || TN.fin) return; TN.fin = 1; if (TN.tut && typeof tutEnd === "function") tutEnd(); const A = TN.A; clearInterval(TN.tid); if (typeof arenaStop === "function") arenaStop(1.2); TN.busy = true; tnRender(); const w = A.winner; tnBanner(w === -1 ? "DRAW" : w === 0 ? "VICTORY" : "DEFEAT", ""); if (typeof bgStop === "function") bgStop(); if (w === -1) sfx("tap"); else if (typeof jingle === "function") jingle(w === 0 ? "victory" : "defeat"); else sfx(w === 0 ? "victory" : "defeat"); if (w === 0 && typeof fxConfetti === "function") fxConfetti(); await tnSleep(1900); if (!TN) return;
   if (TN.mid && typeof ACC !== "undefined" && ACC && !TN.left) { VQ.push({ mid: TN.mid, deck: TN.deck, q: TN.rec, turn: true, acct: ACC.name }); vqSave(); vqDrain(); }
-  G.over = true; G.winner = A.winner; G.time = A.round * 30; G.s = [{ core: A.s[0].core }, { core: A.s[1].core }]; if (TN.left) G.verified = false; const t = TN; TN = null; G.turns = t.A.round; AM = null; ckResult();
+  G.over = true; G.winner = A.winner; G.time = A.round * 30; G.s = [{ core: A.s[0].core }, { core: A.s[1].core }]; if (TN.left) G.verified = false; G.oppName = TN.opp; G.why = A.why || ""; const t = TN; TN = null; G.turns = t.A.round; AM = null; ckResult();
 }
 function tnLeave() { if (TN) { clearInterval(TN.tid); TN = null; } AM = null; }
 
@@ -10781,14 +10787,14 @@ function profileSheet() {
 function settingsSheet() {
   const pf = P.prefs = P.prefs || {}, tg = (id, on, lab, sub) => `<div class="row setrow"><span>${lab}${sub ? `<small class="setsub">${sub}</small>` : ""}</span><button class="btn sm ${on ? "yellow" : "dark"}" data-me="${id}" style="min-width:76px">${on ? "ON" : "OFF"}</button></div>`,
     sl = (id, v) => `<div class="row" style="flex-wrap:nowrap;margin:0 0 10px"><input id="${id}" class="rng" type="range" min="0" max="100" value="${Math.round(v * 100)}"></div>`,
-    allOff = !(AU.sfx || AU.bgm), tiltNote = TILT.perm === "denied" ? "Motion access was declined, so the foil follows your finger. Allow it in your phone's Safari settings." : "The foil shimmers as you tilt your phone.",
+    allOff = !(AU.sfx || AU.bgm), tiltNote = TILT.perm === "denied" ? "Motion access was declined, so the foil follows your finger. Allow motion access for the game in your phone's settings." : "The foil shimmers as you tilt your phone.",
     srcDev = typeof srcPref === "function" && srcPref() === "device";
   openSheet(`<h2 class="fat deck-edit set-edit"><i></i>Settings<i></i></h2>` +
     `<span class="ribbon">SOUND</span><div class="panel">${tg("sMute", allOff, "Mute all sound")}${tg("sBgm", AU.bgm, "Music")}${sl("mvol", AU.mv)}${tg("sSfx", AU.sfx, "Sound effects")}${sl("svol", AU.sv)}<div class="row"><button class="btn sm dark" data-act="soundLab">Sound test</button></div></div>` +
     `<span class="ribbon">DISPLAY</span><div class="panel">${tg("sMot", !(pf.motion === "off" || UI.mq.matches), "Animations", "Menu and card movement")}${tg("sVfx", pf.vfx !== false, "Battle effects", "Flashes, sparks and rings")}${tg("sShake", pf.shake !== false, "Screen shake")}${tg("sHap", pf.haptics !== false, "Vibration")}${UI.mq.matches ? '<p class="note" style="margin:8px 0 0">Your phone asks apps to reduce motion, so animations stay off.</p>' : ""}</div>` +
     `<span class="ribbon">CARDS AND PACKS</span><div class="panel">${tg("sTilt", TILT.on, "Card tilt", tiltNote)}${tg("sPack", pf.packQuick === true, "Quick pack opening", "Skip the tear and the flips, and go straight to your cards")}</div>` +
     `<span class="ribbon">ACCOUNT AND DATA</span><div class="panel"><div class="row setrow"><span>Display name<small class="setsub">${esc(playerName())}</small></span><button class="btn sm dark" data-act="nameEdit">Rename</button></div>${ACC ? '<div class="row setrow"><span>Recovery code<small class="setsub">Resets a forgotten password. Shown once.</small></span><button class="btn sm dark" data-ac="recMake">Make one</button></div><div class="row setrow"><span>Google sign-in<small class="setsub">Link a Google account to sign in with it. Same progress.</small></span><button class="btn sm dark" data-ac="gLink">Link Google</button></div>' : ""}<p class="note" style="margin:0 0 8px">${ACC ? "Signed in as <b style=\"color:var(--yellow)\">" + esc(ACC.name) + "</b>. Your progress is saved to your account." : "Playing as a guest. Progress is only on this phone."}</p><div class="row" style="gap:8px;margin-top:8px">${ACC ? `<button class="btn sm dark" data-me="blocked">Blocked (${blockedList().length})</button>` : ""}${ACC ? '<button class="btn sm dark" data-ac="logout">Sign out</button>' : '<button class="btn sm yellow" data-ac="up">Create account</button>'}<button class="btn sm red" data-me="del">${ACC ? "Delete account" : "Erase my progress"}</button></div></div>` +
-    `<span class="ribbon">HELP</span><div class="row c" style="gap:8px"><button class="btn sm" data-ck="rules">How to play</button><button class="btn sm" data-me="tut">Replay the tutorial</button></div>` +
+    `<span class="ribbon">HELP</span><div class="row c" style="gap:8px"><button class="btn sm" data-ck="rules">How to play</button><button class="btn sm" data-me="tut">Replay the tutorial</button></div><div class="row c" style="gap:14px;margin-top:10px;font-size:12px"><a href="https://kamigen1.github.io/triad/privacy.html" target="_blank" rel="noopener" style="color:var(--muted,#9fb0d0)">Privacy policy</a><a href="https://kamigen1.github.io/triad/delete.html" target="_blank" rel="noopener" style="color:var(--muted,#9fb0d0)">Delete my data</a></div>` +
     `<p class="note" style="text-align:center;margin:12px 0 0;opacity:.6;font-size:11px">Version ${typeof VER !== "undefined" ? VER : ""}</p>` +
     `<div class="row c" style="margin-top:10px"><button class="btn sm dark" data-me="profile">Back</button></div>`);
 }
@@ -11179,22 +11185,25 @@ document.addEventListener("click", e => {
 /* ===== tutorial.js: the guided first fight. A real solo match against a slowed-down trainer, with a coach card and a spotlight that walk the player through
    the controls. Steps that only explain pause the fight; steps that ask for an action let it run and wait for the player to do it (they can skip any step).
    It uses the player's own deck, so what they learn is what they will play. Nothing here pays currency; finishing it just sets P.tut. The last steps before the fight explain Coins, Gems and Tokens. ===== */
+/* 2026-12: the tutorial is a turn-based fight (turnui.js), the same board as every solo fight. The player goes second, so the trainer moves first and every play is open on the player's first turn. */
+const tutHas = k => !!(typeof TN !== "undefined" && TN && TN.tut && TN.tut.cmds[k]);
 const TUT = [
-  { hold: true, at: null, h: "Welcome to the arena", b: "Your creatures fight on their own. Your job is to steer the fight. This takes about a minute." },
-  { hold: true, at: ["#arl0"], h: "Your five creatures", b: "These are your front line. Each one strikes by itself. The cards across the table are the trainer's." },
-  { hold: true, at: ["#mana0"], h: "Energy", b: "Energy fills over time, up to 10. Skills, swaps and draws all spend it, so spend it well." },
-  { hold: false, at: ["#arl0", "#arl1"], h: "Pick a target", b: "Tap one of your creatures, then tap an enemy. Your creature will focus that enemy until it falls.", done: A => A.s[AM.me].lane.some(u => u && u.lock != null) },
-  { hold: false, at: ["#arl0"], h: "Use a skill", b: "Tap one of your creatures again and press its skill button once the energy is there. Skills hit harder than normal strikes.", done: () => AM.tut.cmds.use },
-  { hold: false, at: ["#ardraw"], h: "Draw a card", b: "Your hand starts empty. Press Draw (3 energy) to pull the next card from your deck.", done: () => AM.tut.cmds.draw },
-  { hold: false, at: ["#arb0", "#arl0"], h: "Play your card", b: "Tap the card in your hand. A creature: tap one of your lanes to swap it in. A skill card: tap its target, or press Play. Skill cards heal, shield or weaken, and are gone after one use.", done: () => AM.tut.cmds.swap || AM.tut.cmds.play },
+  { hold: true, at: null, h: "Welcome to the arena", b: "You and the trainer take turns. On your turn you give each of your cards one order; they all play out when you end the turn. This takes a few minutes." },
+  { hold: true, at: ["#arl0"], h: "Your five creatures", b: "These are your front line. The cards across the table are the trainer's. Hold any card to read its stats, its skill and what is affecting it." },
+  { hold: true, at: ["#mana0"], h: "Energy", b: "Every turn starts with 10 energy. A normal attack costs 1, a skill costs the number on its menu, and a draw costs 3. Energy you don't spend is not kept." },
+  { hold: false, at: ["#arl0", "#arl1"], h: "Attack", b: "Tap one of your cards, then tap an enemy card and choose Attack. You can also drag your card onto the enemy.", done: () => tutHas("atk") },
+  { hold: false, at: ["#arl0"], h: "Use a skill", b: "Tap another of your cards and choose its Skill, then its target. Skills cost more energy, and hit harder or help your side.", done: () => tutHas("skill") },
+  { hold: false, at: ["#ardraw"], h: "Draw a card", b: "Your hand starts empty. Press Draw (3 energy) to pull the next card from your deck into your hand.", done: () => tutHas("draw") },
+  { hold: false, at: ["#arb0", "#arl0"], h: "Play your card", b: "Tap the card in your hand. A creature: tap one of your lanes to swap it in (free). A skill card: tap its target. Skill cards heal, shield or weaken, and are gone after one use.", done: () => tutHas("swap") || tutHas("play") },
+  { hold: false, at: [".tnend"], h: "End your turn", b: "Press End turn. Your orders play out, the fastest card first, and then it's the trainer's turn.", done: () => tutHas("end") },
   { hold: true, at: null, h: "Coins", b: "Winning fights, the daily login and the daily missions earn Coins. A Standard summon costs 500 Coins, and you get a free pack every day." },
   { hold: true, at: null, h: "Gems", b: "Gems buy every other summon: Premium, Set 2, the weekly rotating pools and the banners. Earn a few from campaign regions, ranked tiers and the daily list, or buy more in the Shop on the Packs tab." },
   { hold: true, at: null, h: "Tokens", b: "Tokens are only for events, which are coming later. Any Tokens you have left over turn into Gems or Coins in the Exchange, next to the Shop on the Packs tab." },
-  { hold: true, at: ["#core1"], h: "Break their core", b: "Bring the trainer's core to zero before the 3 minutes run out. The last minute doubles your energy. Good luck!" },
+  { hold: true, at: ["#core1"], h: "Win the fight", b: "Bring the trainer's health to 0. When the trainer has no cards left in play, tap one of your cards, then the trainer, to hit them directly. Elements chain into each other: How to play in Settings lists them. Good luck!" },
 ];
 
 function tutOffer() {
-  openSheet(`<h2 class="fat">Welcome!</h2><p class="note" style="text-align:center;margin:0 0 12px">Learn the controls in a one-minute guided fight against a gentle trainer. You can replay it later from Settings.</p><div class="row c"><button class="btn yellow" data-tut="go">Start the tutorial</button><button class="btn dark" data-tut="skip">Maybe later</button></div>`); lockSheet();
+  openSheet(`<h2 class="fat">Welcome!</h2><p class="note" style="text-align:center;margin:0 0 12px">Learn the controls in a short guided fight against a gentle trainer. You can replay it later from Settings.</p><div class="row c"><button class="btn yellow" data-tut="go">Start the tutorial</button><button class="btn dark" data-tut="skip">Maybe later</button></div>`); lockSheet();
 }
 let TUT_ASKED = 0;
 function tutMaybe() {
@@ -11205,9 +11214,7 @@ function tutMaybe() {
 function tutStart(replay) {
   ckInit(); let cards = P.cd[P.cdi].cards; if (ckDeckOk(cards)) cards = ckAutoDeck();
   if (!cards || cards.length !== 12 || ckDeckOk(cards)) return toast("Build a full 12-card deck first, then try the tutorial.");
-  const mode = { kind: "practice", tut: true }, A = arNew(cards, ckAiDeck(0), { ui: true, level: [2, 0], mode, seed: (Math.random() * 2147483647) | 0 });
-  A.s[1].eMul = .45; A.s[0].energy = 7;   // a gentle trainer, and enough energy to try a skill straight away
-  closeModal(); arLaunch(A, mode, "TRAINER", 0, null, 0); AM.tut = { step: -1, cmds: {}, replay: !!replay };
+  closeModal(); tnStart(0, { kind: "practice", tut: true, offline: true, tutDeck: cards.slice(), deck: ckAiDeck(0), replay: !!replay });   // a level-0 trainer on the turn-based board
 }
 function tutEnd() { const c = document.getElementById("tutc"); if (c) c.remove(); if (typeof AM !== "undefined" && AM && AM.tut) { AM.hold = false; if (AM.tut.step >= 3 && P && !P.tut) { P.tut = 1; scheduleSave(); } } }
 function tutRect(sel) {
@@ -11226,7 +11233,7 @@ function tutShow(n) {
 }
 /* called every frame from the arena loop once the countdown is over */
 function tutTick() {
-  const T = AM.tut; if (!T) return; if (T.step === -1) return tutShow(0);
+  const T = typeof AM !== "undefined" && AM ? AM.tut : null; if (!T) return; if (T.step === -1) return tutShow(0);
   const s = TUT[T.step]; if (!s || s.hold || !s.done) return; if (s.done(AM.A)) { uiFx("ok"); tutShow(T.step + 1); }
 }
 document.addEventListener("click", e => {
@@ -12000,7 +12007,7 @@ window.addEventListener("pagehide", () => { dirty = true; flush(); });
 setTimeout(artWarm, 1500);
 chrome(); bgmLoad();
 /* ===== boot: studio card, title screen (Game Start), loading screen driven by what really has to load, then the home ===== */
-const STUDIO = "KAMIGEN GAMES", LOAD_TIPS = ["Elements react: Water then Lightning is a Conduct, Ice then Fire a Melt.", "Hold a card in a match to read it without pausing the fight.", "Drag a card onto a target to use its skill.", "Skill cards are used up when you play them, so draw another.", "Tap a card you own to see all of it. Tap that card again to see just the art.", "Your rank is E to SSS. SSS starts at 7200 RR.", "Unrated matches never touch your rating."];
+const STUDIO = "KAMIGEN GAMES", LOAD_TIPS = ["Elements chain: water soaks a card, and lightning then hits it 1.5× harder.", "Dark blinds a card; a light hit on it clears the blindness for a big hit.", "Hold a card in a match to read its stats, skill and statuses.", "Each card plays once per turn. Everything happens when you press End turn, the fastest card first.", "Drag a card onto a target to use its skill.", "Skill cards are used up when you play them, so draw another.", "Tap a card you own to see all of it. Tap that card again to see just the art.", "Your rank is E to SSS. SSS starts at 7200 RR.", "Unrated matches never touch your rating."];
 function bootTitle(sp) {
   const sky = art2("menu", "title") || art2("arena", "sky") || "";
   sp.className = "sp-title-on"; sp.innerHTML = `<div class="tt-bg" style="${sky ? `background-image:url(${sky})` : ""}"></div><div class="tt-shade"></div>` +
@@ -12034,7 +12041,7 @@ async function bootLoad(sp, extra) {
   const pick = await bootTitle(sp);
   await bootLoad(sp, [() => { hubConnect(); return Promise.race([Promise.resolve(cloudSync()), sleep(4000)]); }]);
   sp.classList.add("gone"); setTimeout(() => { const s = $("#splash"); if (s) s.remove(); }, 600);
-  if (P && !P.named && !P.name && !ACC) setTimeout(() => nameSheet(true), 500); if (ACC && P && ACC.name !== P.name) { P.name = ACC.name; P.named = true; }
+  if (P && !P.named && !P.name && !ACC) setTimeout(() => { if (!document.getElementById("gate") && !ACC) nameSheet(true); }, 500); if (ACC && P && ACC.name !== P.name) { P.name = ACC.name; P.named = true; }
   if (!ACC) gateShow(pick === "in" ? "in" : "up"); setTimeout(iosHint, 2500); if (!document.getElementById("gate")) popupsAfterBoot();
 })();
 </script>
