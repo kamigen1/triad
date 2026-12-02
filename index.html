@@ -2708,7 +2708,7 @@ function endMatch() {
   const canPick = false;   // Classic Triad no longer hands out cards
   M.claimKey = claimKey;
   setTimeout(() => {
-    if (!M) return; sfx(win ? "win" : draw ? "draw" : "lose"); const tail = `<div class="row c" style="margin-top:12px">${M.kind === "ai" ? '<button class="btn yellow" data-act="again">Again</button>' : (M.host ? '<button class="btn yellow" data-act="rematch">Rematch</button>' : "")}<button class="btn dark" data-act="leave">Done</button></div>`;
+    if (!M) return; (draw && sfx("draw")); const tail = `<div class="row c" style="margin-top:12px">${M.kind === "ai" ? '<button class="btn yellow" data-act="again">Again</button>' : (M.host ? '<button class="btn yellow" data-act="rematch">Rematch</button>' : "")}<button class="btn dark" data-act="leave">Done</button></div>`;
     $("#match").insertAdjacentHTML("beforeend", `<div class="over" id="modal2"><div class="sheet"><span class="ribbon ${win ? "gold" : ""}" style="font-size:30px">${win ? "VICTORY!" : draw ? "DRAW" : "DEFEAT"}</span><p class="note" style="text-align:center;margin:0">${a} – ${b} · Classic Triad pays no rewards</p><div class="rw">${chips.join("")}</div>${ups.length ? `<p class="note" style="text-align:center">${ups.map(esc).join(" · ")}</p>` : ""}${canPick ? `<div class="pickbox"><p style="text-align:center;margin:6px 0">Take a copy of one of their cards</p><div class="grid" style="grid-template-columns:repeat(5,1fr)">${oppDeck.map(id => cardHtml(BY[id], { triad: true, attr: `data-act="take" data-id="${id}"` })).join("")}</div></div>` : ""}${tail}</div></div>`);
   }, 700);
 }
@@ -2790,7 +2790,7 @@ let NET = null;   // { pc, dc, host, open, name, deck, theirName, theirDeck }
 const b64u = bytes => { let s = ""; bytes.forEach(x => s += String.fromCharCode(x)); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
 const unb64u = t => { t = t.replace(/-/g, "+").replace(/_/g, "/"); while (t.length % 4) t += "="; const s = atob(t); return Uint8Array.from(s, ch => ch.charCodeAt(0)); };
 /* The connection details are short: only what two phones must know (ICE name and password, the DTLS fingerprint, a few addresses). The full description is rebuilt from them on the other side. */
-const VER = "2026.12.23-m";
+const VER = "2026.12.23-n";
 const FP_BYTES = hex => Uint8Array.from(hex.match(/../g).map(h => parseInt(h, 16)));
 function sdpPack(role, sdp) {
   const L = sdp.split(/\r?\n/), get = k => { const l = L.find(x => x.startsWith(k)); return l ? l.slice(k.length).trim() : ""; };
@@ -5690,7 +5690,7 @@ async function ckFight(auto) {
 /* ----- rewards by mode ----- */
 /* a fight the server did not verify (offline, the tutorial, or a direct connection between two phones): the result is shown, nothing is earned */
 function ckResultPlain() {
-  const w = G.winner, win = w === ME, draw = w === -1, tut = G.mode && G.mode.tut; sfx(win ? "win" : draw ? "draw" : "lose");
+  const w = G.winner, win = w === ME, draw = w === -1, tut = G.mode && G.mode.tut; (draw && sfx("draw"));
   openSheet(`<div class="res ${win ? "win" : draw ? "draw" : "lose"}"><b class="rtitle">${win ? "VICTORY" : draw ? "DRAW" : "DEFEAT"}</b><small class="rsub">${G.arena ? "Match time " + arClock(G.time) : ""}</small>` +
     `<div class="rcores"><div class="me"><small>YOU</small><b>${Math.max(0, Math.ceil(G.s[ME].core))}</b></div><i>CORE</i><div class="foe"><small>${esc(((G.arena && AM && AM.opp) || "FOE").toString().toUpperCase().slice(0, 9))}</small><b>${Math.max(0, Math.ceil(G.s[1 - ME].core))}</b></div></div>` +
     `<p class="rnote">${tut ? "Tutorial complete. Real fights earn rewards." : "This fight was not verified by the server (no connection, or a direct link between two phones), so it earns no rewards."}</p></div><div class="row c" style="margin-top:14px"><button class="btn dark" data-ck="leave">Continue</button></div>`);
@@ -5713,7 +5713,7 @@ function ckResult() {
   if (mode.weekly && win && typeof weeklyWin === "function") { const wb = weeklyWin(); coins += wb.coins; gems += wb.gems; extra = wb.note + (extra ? " · " + extra : ""); }
   if (win && typeof chestAward === "function") { const ct = chestAward(mode); if (ct) extra = extra ? extra + " · " + ct : ct; }
   if (G.note) extra = G.note + (extra ? " · " + extra : "");
-  P.plays = (P.plays || 0) + 1; if (win) P.wins = (P.wins || 0) + 1; histAdd(win, draw); earn(coins, gems); const xp0 = P.xp, lv0 = P.lv, ups = xp ? gainXp(xp) : []; scheduleSave(); chrome(); sfx(win ? "win" : draw ? "draw" : "lose");
+  P.plays = (P.plays || 0) + 1; if (win) P.wins = (P.wins || 0) + 1; histAdd(win, draw); earn(coins, gems); const xp0 = P.xp, lv0 = P.lv, ups = xp ? gainXp(xp) : []; scheduleSave(); chrome(); (draw && sfx("draw"));
   const opp = mode.kind === "online" && AM && AM.opp ? String(AM.opp) : "", again = opp ? `<button class="btn sm dark" data-me="rep" data-n="${esc(opp)}">Report</button><button class="btn sm dark" data-me="blk" data-n="${esc(opp)}">Block</button>` : mode.kind === "online" || G.online ? "" : (mode.kind === "camp" && win && typeof campNext === "function" && campNext() ? `<button class="btn yellow" data-ck="nextStage">Next stage ▶</button><button class="btn sm dark" data-ck="rematch">Again</button>` : `<button class="btn yellow" data-ck="rematch">${mode.kind === "camp" ? "Again" : "Rematch"}</button>`);
   const chip = (cls, icon, n, lab) => `<div class="rchip ${cls}"><span class="ri">${icon}</span><b data-n="${parseInt(String(n).replace(/\D/g, ""), 10)}">${n}</b><small>${lab}</small></div>`;
   const xpPct = (lv, x) => Math.min(100, Math.round(100 * x / need(lv))), xpBar = xp ? `<div class="rxp"><small id="rxpl">Level ${lv0}</small><div class="bar"><i id="rxpi" style="width:${xpPct(lv0, xp0)}%"></i></div></div>` : "";
@@ -11744,7 +11744,7 @@ function jinglePreload() { if (AU.sfx) { jingleLoad("victory"); jingleLoad("defe
 async function jingle(kind) {
   if (!AU.sfx) return false; const c = auCtx(), j = await jingleLoad(kind);
   if (!j || !c) { sfx(kind); return false; }   // no file (offline on a first visit): the synthesized stinger instead
-  ambDuck(.45, .5); j.g.gain.cancelScheduledValues(c.currentTime); j.g.gain.setValueAtTime(AU.sv * .7 * j.def.norm, c.currentTime); try { j.el.currentTime = 0; } catch (_) {}
+  ambDuck(.45, .5); j.g.gain.cancelScheduledValues(c.currentTime); j.g.gain.setValueAtTime(AU.sv * .28 * j.def.norm, c.currentTime); try { j.el.currentTime = 0; } catch (_) {}
   const p = j.el.play(); if (p && p.catch) p.catch(() => { ambDuck(1, .5); sfx(kind); }); return true;
 }
 
