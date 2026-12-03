@@ -175,7 +175,8 @@ const ownSum = (o) => Object.values(o || {}).reduce((a, n) => a + n, 0);
    (2) a per-account CREDIT BUCKET that fills with real elapsed time (daily login, shop offers, mission rewards, anything not tied to a counter) and drains when used, so repeated small saves cannot mint extra.
    Spending is always allowed. Over budget means refused, logged, and the phone is sent the last verified save back.
    This is a plausibility check, not proof: the matches are still played on the phone (the next step is to replay them on the server). */
-const RATE = { plays: [1 / 20, 40], xp: [400 / 86400, 400], coins: [3000 / 86400, 2500], gems: [60 / 86400, 60], tix: [10 / 86400, 20], cards: [8 / 86400, 12] };
+const INTRO_N = 6;   // the welcome missions (intro.js)
+const RATE = { plays: [1 / 20, 40], xp: [400 / 86400, 400], coins: [4000 / 86400, 8000], gems: [150 / 86400, 700], tix: [10 / 86400, 20], cards: [8 / 86400, 12] };   // 2026-12: the season goals pay up to 620 gems and 3,000-coin claims at once (missions, chests and set rewards are not counted anywhere else); the old 60-gem cap refused them
 const freshCredit = () => Object.fromEntries(Object.entries(RATE).map(([k, r]) => [k, r[1]]));
 /* cards that left the game can still sit in an old save: drop them (own, seen, fav) so they never block a save. Returns the same object. */
 function dropGone(o) { if (o && typeof o === "object") for (const k of ["own", "seen", "fav"]) if (o[k] && typeof o[k] === "object" && !Array.isArray(o[k])) for (const id of Object.keys(o[k])) if (!(id in CARDS)) delete o[k][id]; return o; }
@@ -191,7 +192,7 @@ function guardProfile(old, nw, dtSec, credit0) {
   if (!old) {   // the first save of an account: a starter profile, or an older save from before accounts, which has to look like it was played
     const cardsN = ownSum(nw.own), lv = g(nw, "lv") || 1;
     if (g(nw, "coins") > 60000 || g(nw, "gems") > 1500 || g(nw, "tokens") > 400 || lv > 60) return bad("first save too rich");
-    if (cardsN > 14 + 12 * g(nw, "pulls") + 2 * g(nw, "plays") + 8 * lv) return bad("first save has more cards than were earned");
+    if (cardsN > 14 + 2 * g(nw, "plays") + 8 * lv) return bad("first save has more cards than were earned");   // 2026-12: summons happen on the server, so a first save holds no summoned cards
     return { why: "", credit: freshCredit() };
   }
   const cr = {}; for (const [k, r] of Object.entries(RATE)) cr[k] = Math.min(r[1], (credit0 && Number.isFinite(credit0[k]) ? credit0[k] : r[1]) + r[0] * dtSec);
@@ -204,14 +205,19 @@ function guardProfile(old, nw, dtSec, credit0) {
   if (!use("xp", xpTotal(g(nw, "lv") || 1, g(nw, "xp")) - xpTotal(g(old, "lv") || 1, g(old, "xp")), 90 * pG)) return bad("xp above budget");
   let sell = 0, gained = 0;
   for (const id of new Set([...Object.keys(old.own || {}), ...Object.keys(nw.own)])) { const d = (nw.own[id] || 0) - ((old.own || {})[id] || 0), r = CARDS[id] || 1; if (d < 0) sell += -d * SELLV[r]; else gained += d; }
+  if (gained > 0) return bad("cards that did not come from a server summon");   // 2026-12: every card comes from /summon, which writes the save itself
   const tierG = Math.max(0, g(nw.rank, "tierBest") - g(old.rank, "tierBest")), clG = Math.max(0, cleared(nw) - cleared(old)), lvP = Math.max(0, lvG);
+  /* the welcome missions (100 gems each, each once) and whole story seasons (150 gems each) */
+  const introN = (q) => cnt(q && q.intro && q.intro.d), seasons = (q) => { const cl = (q && q.camp && q.camp.cl) || {}; return SIM.CAMP.filter((c, ch) => c.foes.every((_, k) => cl[ch + "-" + k])).length; };
+  if (introN(nw) < introN(old) || introN(nw) > INTRO_N) return bad("welcome missions out of range");
+  const introG = introN(nw) - introN(old), seasonG = Math.max(0, seasons(nw) - seasons(old));
   /* the one-time move to three currencies: the old pack tokens, shards and medals pay out as coins, and event tickets become Tokens */
   const moved = nw.econv >= 2 && !(old.econv >= 2), legacy = moved ? g(old, "tickets") * 500 + g(old, "dust") * 3 + g(old, "medals") + g(old.ev, "medals") : 0, legacyTok = moved ? g(old.ev, "tickets") : 0;
   /* story rewards (500 coins a banter or a character episode, 20 gems for a character's whole story, each once): the phone reports how many it has claimed; the counters may only go up, only so far, and each claim pays only its own amount */
   const sb = g(nw.story, "b"), sc = g(nw.story, "c"), sf = g(nw.story, "f"), ob = g(old.story, "b"), oc = g(old.story, "c"), of = g(old.story, "f");
   if (sb < ob || sc < oc || sf < of) return bad("story counters went backwards"); if (sb > 150 || sc > 90 || sf > 30) return bad("story counters out of range");
   const storyCoins = 500 * ((sb - ob) + (sc - oc)), storyGems = 20 * (sf - of);
-  const coinsA = 500 * pG + 400 * lvP + sell + 1200 * Math.max(0, pullG) + legacy + storyCoins, gemsA = 12 * lvP + 25 * tierG + 25 * clG + storyGems, tixA = legacyTok;
+  const coinsA = 500 * pG + 400 * lvP + sell + 1200 * Math.max(0, pullG) + legacy + storyCoins, gemsA = 12 * lvP + 25 * tierG + 45 * clG + 150 * seasonG + 100 * introG + storyGems, tixA = legacyTok;
   const pullMax = Math.floor((g(old, "coins") + coinsA + cr.coins) / 500) + 3 + g(old, "gems") + gemsA + cr.gems;
   if (pullG > pullMax) return bad("summons above what could be paid for");
   if (!use("coins", g(nw, "coins") - g(old, "coins"), coinsA)) return bad("coins above budget");
@@ -434,6 +440,7 @@ export class Hub {
       let o; try { o = JSON.parse(data); } catch (_) { return json({ ok: false, err: "Bad save." }, 400); }
       if (!o || typeof o !== "object" || Array.isArray(o) || typeof o.own !== "object") return json({ ok: false, err: "Bad save." }, 400);
       dropGone(o);
+      if (cur) { let oldS = null; try { oldS = JSON.parse(cur.data); } catch (_) {} if (oldS) { for (const k of ["pools", "vars", "fp", "ddn", "pulls"]) { if (oldS[k] !== undefined) o[k] = oldS[k]; else delete o[k]; } if (oldS.intro && oldS.intro.free) o.intro = Object.assign({}, o.intro || {}, { free: 1 }); } }   // server-owned fields
       const have = cur ? cur.rev : 0; if ((+b.base || 0) !== have && !b.force) return json({ ok: false, conflict: true, rev: have });
       let oldO = null; if (cur) { try { oldO = dropGone(JSON.parse(cur.data)); } catch (_) {} }
       const curAt = cur ? (this.one("SELECT at FROM profiles WHERE lname=?", s.lname) || {}).at || now : now, cj = this.one("SELECT j FROM credit WHERE lname=?", s.lname);
@@ -448,6 +455,43 @@ export class Hub {
       if (cur) { this.sql.exec("INSERT OR REPLACE INTO pbak VALUES (?,?,?,?)", s.lname, have, cur.data, now); for (const o2 of this.all("SELECT rev FROM pbak WHERE lname=? ORDER BY rev DESC", s.lname).slice(8)) this.sql.exec("DELETE FROM pbak WHERE lname=? AND rev=?", s.lname, o2.rev); }
       this.sql.exec("INSERT OR REPLACE INTO profiles VALUES (?,?,?,?)", s.lname, rev, JSON.stringify(o), now);
       return json({ ok: true, rev });
+    }
+    if (p === "/summon") {   // SERVER SUMMONS (2026-12): the phone asks, the server rolls the cards with its own dice, takes the price from its own copy of the save and returns the new save
+      const se = this.one("SELECT lname FROM sessions WHERE th=?", await sha(String(b.token || ""))); if (!se) return json({ ok: false, auth: true, err: "Please sign in again." }, 401);
+      if (this.rate("sum:" + se.lname, 30)) return json({ ok: false, err: "Too many summons at once. Wait a moment." });
+      const cur = this.one("SELECT rev, data FROM profiles WHERE lname=?", se.lname); if (!cur) return json({ ok: false, err: "Your account has no saved game yet." });
+      if ((+b.base || 0) !== cur.rev) return json({ ok: false, conflict: true, rev: cur.rev, err: "Your save changed on another phone. Try again." });
+      let o; try { o = dropGone(JSON.parse(cur.data)); } catch (_) { return json({ ok: false, err: "Saved game unreadable." }); }
+      const n = b.n === 10 ? 10 : 1, plan = b.plan === "deal" || b.plan === "intro" ? b.plan : "pay", E = SIM.ECON, now = Date.now();
+      let pool = SIM.poolByKey(String(b.key || "")); if (!pool || pool.key !== String(b.key || "")) return json({ ok: false, err: "That summon is not on offer any more." });
+      o.coins = +o.coins || 0; o.gems = +o.gems || 0; o.own = o.own || {}; o.pools = o.pools || {}; o.vars = o.vars || {}; o.intro = o.intro || {};
+      let coins = 0, gems = 0, free = false;
+      if (plan === "intro") {   // the welcome summon: one free ten-summon of Premium, once per account
+        if (o.intro.free) return json({ ok: false, err: "The welcome summon was already used." }); pool = SIM.poolByKey("prem"); o.intro.free = 1;
+      } else if (plan === "deal") {   // the daily deal: one discounted ten-summon a day (EST days, like the phone)
+        const day = SIM.dayNo(), pools = SIM.activePools().filter((q) => q.key !== "std" && q.cost && q.cost.gems), dp = pools[day % pools.length];
+        if (!dp || dp.key !== pool.key || n !== 10) return json({ ok: false, err: "That is not today's deal." }); if (o.ddn === day) return json({ ok: false, err: "Today's deal was already used." });
+        gems = Math.max(1, Math.ceil(dp.cost.gems * (E.multi - 1) * (1 - 0.3))); o.ddn = day;
+      } else if (pool.key === "std") {
+        if (!o.fp) o.fp = { n: 1, t: now }; while (o.fp.n < SIM.PACK.freeMax && now - o.fp.t >= SIM.PACK.freeEvery) { o.fp.n++; o.fp.t += SIM.PACK.freeEvery; } if (o.fp.n >= SIM.PACK.freeMax) o.fp.t = now;
+        if (n === 1 && o.fp.n >= 1) { free = true; o.fp.n--; if (o.fp.n === SIM.PACK.freeMax - 1) o.fp.t = now; } else coins = pool.cost.coins * (n >= E.multi ? n - 1 : n);
+      } else gems = (pool.cost.gems || 0) * (n >= E.multi ? n - 1 : n);
+      if (o.coins < coins) return json({ ok: false, err: "Not enough coins." }); if (o.gems < gems) return json({ ok: false, err: "Not enough gems." });
+      o.coins -= coins; o.gems -= gems;
+      const rnd = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296, res = [];
+      for (let k = 0; k < n; k++) {
+        const st = (o.pools[pool.id] = o.pools[pool.id] || { pity: 0, miss: false }); o.pulls = (+o.pulls || 0) + 1;
+        for (const c of SIM.rollSummon(pool, st, rnd)) {
+          const v = SIM.rollVariant(rnd), have = o.own[c.id] || 0; let r;
+          if (have >= 3) { const d = E.sell[c.ex ? 6 : c.lv]; o.coins += d; r = { dup: true, coins: d }; } else { o.own[c.id] = have + 1; r = { isNew: have === 0 }; }
+          let nv = false; if (v) { const a = (o.vars[c.id] = o.vars[c.id] || []); if (!a.includes(v)) { a.push(v); nv = true; } }
+          res.push({ id: c.id, r, v, nv });
+        }
+      }
+      const rev = cur.rev + 1, data = JSON.stringify(o);
+      this.sql.exec("INSERT OR REPLACE INTO pbak VALUES (?,?,?,?)", se.lname, cur.rev, cur.data, now);
+      this.sql.exec("INSERT OR REPLACE INTO profiles VALUES (?,?,?,?)", se.lname, rev, data, now);
+      return json({ ok: true, rev, data, res, pool: pool.key, free, coins, gems });
     }
     if (p === "/auth/link" || p === "/auth/linked") {   // attach a Google sign-in to the account that is signed in now (so the same progress opens with either)
       const s = this.one("SELECT lname FROM sessions WHERE th=?", await sha(String(b.token || ""))); if (!s) return json({ ok: false, auth: true, err: "Please sign in again." }, 401);

@@ -2187,6 +2187,14 @@ nav .dot { background: var(--ds-gold); border: 2px solid #213449; }
 /* the four painted destinations on the Battle tab (wide art cropped into the tile: keep each one's subject in view) */
 .hm-dest.m-campaign img { object-position: 78% 40%; } .hm-dest.m-ranked img { object-position: 50% 45%; } .hm-dest.m-versus img { object-position: 50% 55%; } .hm-dest.m-practice img { object-position: 46% 50%; }
 .hm-dest.m-campaign::after, .hm-dest.m-ranked::after, .hm-dest.m-versus::after, .hm-dest.m-practice::after { background: linear-gradient(#0000 46%, #101c2ccc 100%); }
+
+/* the welcome-mission guide (intro.js): four dim walls block every tap except the highlighted control */
+#gdc { position: fixed; inset: 0; z-index: 70; pointer-events: none; }
+#gdc .gdb { position: fixed; background: #05081acc; pointer-events: auto; }
+#gdc .gdh { position: fixed; border-radius: 14px; box-shadow: 0 0 0 3px #f0d68a, 0 0 22px 6px #f0d68a88; pointer-events: none; animation: gdpulse 1.4s ease-in-out infinite; }
+@keyframes gdpulse { 50% { box-shadow: 0 0 0 3px #fff3c4, 0 0 30px 10px #f0d68aaa; } }
+#gdc .gdcard { z-index: 71; }
+#gdc .gdtap { font: 700 12px var(--body); color: #f0d68a; align-self: center; }
 /* ===== arena2.css: the match screen, rebuilt. Top bar (close and log left, timer middle, auto and speed right); the opponent on top (pile left, portrait middle, hand right);
    each side's five cards in a wide V; mine mirrored below with the hand on the left, my portrait bottom middle and the draw pile on the right. ===== */
 #ck .a2 { gap: 8px; }
@@ -2570,7 +2578,7 @@ function chrome() {
   const claimable = !P.login || missions().some(m => m.have >= m.need && !P.mis.claimed[m.id]);
   $("#nav").innerHTML = TABS.map(([k, n, i]) => `<button data-act="tab" data-k="${k}" class="${tab === k ? "on" : ""}"><span class="dia">${ic(i, "")}</span><span class="lb">${n.toUpperCase()}</span>${(k === "daily" && claimable) || (k === "cards" && newCount() > 0) ? '<i class="dot"></i>' : ""}</button>`).join("");
 }
-function show(k) { const same = tab === k; tab = k; musicMode(modeForTab(k)); chrome(); const v = $("#view"); v.classList.remove("nos"); v.classList.remove("qst"); v.scrollTop = 0; if (!same) uiPulse(v, "enter", 300); if (!P) { v.innerHTML = ""; return; } ({ battle: viewBattle, play: viewPlay, summon: viewSummon, cards: viewCards, daily: viewDaily, versus: viewVersus })[k](v); if (k === "battle" && typeof tutMaybe === "function") setTimeout(tutMaybe, 700); }
+function show(k) { const same = tab === k; tab = k; musicMode(modeForTab(k)); chrome(); const v = $("#view"); v.classList.remove("nos"); v.classList.remove("qst"); v.scrollTop = 0; if (!same) uiPulse(v, "enter", 300); if (!P) { v.innerHTML = ""; return; } ({ battle: viewBattle, play: viewPlay, summon: viewSummon, cards: viewCards, daily: viewDaily, versus: viewVersus })[k](v); if (k === "battle" && typeof introMaybe === "function") setTimeout(introMaybe, 700); }
 /* the portrait: a card the player owns stands in for "you" in the header and on the battle board */
 /* the portrait picker: one scrolling list (never a scroller inside a scroller), a live preview on top, search and an element filter, and an explicit "Use this portrait" */
 let AV = { q: "", el: "all", pick: null };
@@ -2790,7 +2798,7 @@ let NET = null;   // { pc, dc, host, open, name, deck, theirName, theirDeck }
 const b64u = bytes => { let s = ""; bytes.forEach(x => s += String.fromCharCode(x)); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
 const unb64u = t => { t = t.replace(/-/g, "+").replace(/_/g, "/"); while (t.length % 4) t += "="; const s = atob(t); return Uint8Array.from(s, ch => ch.charCodeAt(0)); };
 /* The connection details are short: only what two phones must know (ICE name and password, the DTLS fingerprint, a few addresses). The full description is rebuilt from them on the other side. */
-const VER = "2026.12.23-p";
+const VER = "2026.12.23-q";
 const FP_BYTES = hex => Uint8Array.from(hex.match(/../g).map(h => parseInt(h, 16)));
 function sdpPack(role, sdp) {
   const L = sdp.split(/\r?\n/), get = k => { const l = L.find(x => x.startsWith(k)); return l ? l.slice(k.length).trim() : ""; };
@@ -2915,13 +2923,6 @@ const ART2 = {"pack": {"ancient": "UklGRsivAABXRUJQVlA4WAoAAAAQAAAAewEAOAIAQUxQS
 
 /* ===== PACKS: ripping packs is how you get cards. A pack holds 10 cards; the last slot is the "hit" slot. A free pack recharges every 8 hours (2 stored);
    more packs come from daily missions, wins and levelling up. Foil follows the device's tilt (or a finger, or a gentle sway when there is no sensor). ===== */
-const PACK = { size: 10, pity: 14, freeEvery: 24 * 3600e3, freeMax: 2 };
-/* a pack is ten cards: the five slot patterns below are spread over nine regular slots (3, 2, 2 and 2 of the first four patterns), and the last slot stays the hit */
-const slots10 = a => [0, 0, 0, 1, 1, 2, 2, 3, 3, 4].map(i => a[i]);
-const PACK_SLOTS = slots10([   // [rarity, % chance] per slot; "ex" is a Secret Rare
-  [[1, 75], [2, 25]], [[1, 72], [2, 28]], [[1, 68], [2, 32]], [[2, 55], [3, 40], [4, 5]], [[3, 52], [4, 30], [5, 14], ["ex", 4]],
-]);
-const wpick = l => { let r = Math.random() * 100; for (const [k, w] of l) { r -= w; if (r < 0) return k; } return l[0][0]; };
 /* ----- the pack itself, drawn in CSS ----- */
 /* ART2 (embedded by the build) holds the painted pack faces, story regions and arena backdrops as base64 webp; art2() turns one into a short blob: URL once */
 const A2C = {};
@@ -2956,8 +2957,10 @@ function tiltListen() {
   if (TILT.bound) return; TILT.bound = true;
   window.addEventListener("deviceorientation", e => { if (e.gamma == null || e.beta == null) return; TILT.gyro = true; TILT.last = performance.now(); TILT.tx = Math.max(-1, Math.min(1, e.gamma / 28)); TILT.ty = Math.max(-1, Math.min(1, (e.beta - 55) / 28)); });
 }
-function tiltAsk(force) {   // must run inside a tap: iOS asks the player for motion access. Asked once per session, and a refusal is remembered (the foil then follows a finger or sways).
-  if (!TILT.on || TILT.asked || (TILT.perm === "denied" && !force)) return; TILT.asked = true; try {
+function tiltAsk(force) {   // must run inside a tap: iOS asks the player for motion access. The answer is kept for good (2026-12): the game asks once per install, never on every summon.
+  if (!TILT.on) return; tiltListen();   // a phone that already allows motion sends readings without being asked again
+  if (TILT.gyro && !force) return;
+  if (TILT.asked || ((TILT.perm === "denied" || TILT.perm === "granted") && !force)) return; TILT.asked = true; try {
     if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") DeviceOrientationEvent.requestPermission().then(r => { TILT.perm = r === "granted" ? "granted" : "denied"; try { localStorage.setItem("triad.tiltperm", TILT.perm); } catch (_) {} if (r === "granted") tiltListen(); }).catch(() => {});
     else { TILT.perm = "granted"; tiltListen(); }
   } catch (_) {}
@@ -5420,6 +5423,97 @@ function tuReplay(d0, d1, level, seed, kind, boss, q) {
   return A.over && qi <= q.length ? A : null;
 }
 
+/* ===== SUMMON.JS: the summon rules, shared by the app and the server (the server rolls every signed-in summon, 2026-12). Prices, pools, odds, pity, variants.
+   Pure: no screen and no saved game. Anything random takes a generator (rnd), so the server can roll with its own. ===== */
+const ECON = {
+  startCoins: 3000, startGems: 0,
+  sell: { 1: 10, 2: 20, 3: 50, 4: 120, 5: 300, 6: 500 },   // a spare copy sells for this, and a duplicate past three copies turns into it
+  std: 500, login: { coins: 80 }, allFour: { gems: 5 }, levelCoins: 100, level5: { gems: 10, coins: 300 }, region: { gems: 150 }, campGems: 45, intro: { gems: 100 },   // region = the season bonus; campGems = each episode's first clear (10 x 45 = one Premium ten-summon) tierUp: { gems: 25, coins: 500 },
+  pracWin: 40, pracLv: 12, loss: 10, campFirst: 200, campBoss: 500, campRepeat: 55, rankWin: 65, rankDaily: 150, onlineWin: 60,
+  multi: 10,                                                 // a 10-summon costs 9
+  tokGems: 10, tokCoins: 800,                                // one Token converts to this many Gems or Coins
+};
+const PACK = { size: 10, pity: 14, freeEvery: 24 * 3600e3, freeMax: 2 };
+/* a pack is ten cards: the five slot patterns below are spread over nine regular slots (3, 2, 2 and 2 of the first four patterns), and the last slot stays the hit */
+const slots10 = a => [0, 0, 0, 1, 1, 2, 2, 3, 3, 4].map(i => a[i]);
+const PACK_SLOTS = slots10([   // [rarity, % chance] per slot; "ex" is a Secret Rare
+  [[1, 75], [2, 25]], [[1, 72], [2, 28]], [[1, 68], [2, 32]], [[2, 55], [3, 40], [4, 5]], [[3, 52], [4, 30], [5, 14], ["ex", 4]],
+]);
+const wpick = (l, rnd = Math.random) => { let r = rnd() * 100; for (const [k, w] of l) { r -= w; if (r < 0) return k; } return l[0][0]; };
+const PREM_SLOTS = slots10([[[1, 60], [2, 40]], [[1, 50], [2, 50]], [[2, 70], [3, 30]], [[3, 70], [4, 30]], [[3, 35], [4, 40], [5, 20], ["ex", 5]]]);
+const FAC_ORDER = ["H", "C", "D", "A", "M", "U", "B", "V"], FAC_TONE = { C: "#ffe08a", D: "#ff5a6e", A: "#d9a45a", M: "#9fb4d4", U: "#6fe0a0", B: "#ffb066", H: "#6fb4ff", V: "#b98aff" };
+const EL_TONE = { fire: "#ff6a3a", water: "#3aa0ff", wind: "#4fe0a4", earth: "#c9a05a", lightning: "#ffe03a", ice: "#9fe6ff", light: "#fff0b0", dark: "#b074ff" };
+/* All resets use standard Eastern time (EST, UTC-5, no daylight saving): days turn over at 12:00 AM EST and weeks at 12:00 AM EST on Monday. */
+const DAY = 864e5, WEEK = 7 * DAY, EST = 5 * 36e5, MON = 4 * DAY;   // 1 Jan 1970 was a Thursday, so Monday is day 4
+const estNow = () => Date.now() - EST, dayNo = () => Math.floor(estNow() / DAY), weekNo = () => Math.floor((estNow() - MON) / WEEK);
+const leftTxt = ms => { const m = Math.max(1, Math.ceil(ms / 60000)), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60); return d ? d + "d " + h + "h" : h ? h + "h " + (m % 60) + "m" : m + "m"; };
+const weekLeft = () => (weekNo() + 1) * WEEK + MON + EST - Date.now(), dayLeft = () => (dayNo() + 1) * DAY + EST - Date.now();
+const VARIANTS = { holo: { name: "Holographic", short: "HOLO", chance: .08 }, alt: { name: "Alternate Art", short: "ALT ART", chance: .03 }, secret: { name: "Secret", short: "SECRET", chance: .005 } };
+const VAR_ORDER = ["secret", "alt", "holo"];
+function rollVariant(rnd = Math.random) { let r = rnd(); for (const k of VAR_ORDER) { r -= VARIANTS[k].chance; if (r < 0) return k; } return ""; }
+/* ----- the pools on offer right now ----- */
+const STD_RATES = { slots: PACK_SLOTS };
+function activePools() {
+  const w = weekNo(), legs = POOL.filter(c => c.lv === 5 && !c.ex), epics = POOL.filter(c => c.lv === 4), fl = legs[w % legs.length], fe = epics[(w * 3 + 1) % epics.length], fac = FAC_ORDER[(w + 3) % 8], el = ELKEYS[w % 8];
+  const base = [
+    { key: "std", id: "std", name: "Standard Summon", sub: "The everyday pool. Every card in Set 1.", slots: PACK_SLOTS, pity: 14, cost: { coins: ECON.std }, forever: true },
+    { key: "prem", id: "prem", name: "Premium Summon", sub: "Better odds and a stronger hit. Every card in Set 1.", slots: PREM_SLOTS, pity: 8, cost: { gems: 50 }, forever: true },
+    { key: "rate", id: "rate:" + w, name: "Rising Star", sub: "Two featured cards. Half of that rarity's pulls are the featured card.", slots: PREM_SLOTS, pity: 8, cost: { gems: 60 }, featured: [fl.id, fe.id], ends: weekLeft(), tone: "#ffd05a" },
+    { key: "fest", id: "fest:" + w, fac, name: "Faction Fest · " + FAC[fac], sub: FAC[fac] + " cards are four times as likely, and the hit card is always one.", slots: PREM_SLOTS, pity: 8, cost: { gems: 60 }, bias: c => facOf(c) === fac, biasName: FAC[fac], ends: weekLeft(), tone: FAC_TONE[fac] },
+    { key: "event", id: "event:" + w, name: EL[el][0] + " Festival", sub: "The " + EL[el][0] + " Festival: two cards found nowhere else, and " + EL[el][0] + " cards are four times as likely.", slots: PREM_SLOTS, pity: 8, cost: { gems: 60 }, bias: c => (S1[c.id] || [])[0] === el, biasName: EL[el][0], ends: weekLeft(), tone: EL_TONE[el], el, featured: evOf(el).sort((a, b) => b.lv - a.lv).map(c => c.id), exclusive: true },
+  ];
+  base.forEach(p => { p.group = p.key === "std" || p.key === "prem" ? "core" : "rot"; });
+  if (!EVCARDS.length) for (let i = base.length; i--;) if (base[i].key === "event") base.splice(i, 1);   // no Festival cards, no Festival banner
+  base.splice(2, 0, { key: "s2", id: "s2", group: "core", label: "SET 2", name: "Set 2: Angels & Demons", sub: "Twenty-two new cards, found only here: the Celestial choir and the Demonic court. Priced like Premium (an assumption).", slots: S2_SLOTS, pity: 8, cost: { gems: 50 }, set: 2, forever: true, tone: "#A892BA" });
+  base.splice(3, 0, { key: "s3", id: "s3", group: "core", label: "SET 3", name: "Set 3: Wild Crowns", sub: "Seventeen new cards, found only here: crowned beasts, little dragons and the hollow knights. Priced like Set 2 (an assumption).", slots: S3_SLOTS, pity: 8, cost: { gems: 50 }, set: 3, forever: true, tone: "#C9A24A" });
+  base.splice(4, 0, { key: "s4", id: "s4", group: "core", label: "SET 4", name: "Set 4: The Drowned Fen", sub: "Eight new cards, found only here: the Undead of the fen, from a crawling cap to the Bell Witch. Priced like Set 3 (an assumption).", slots: S4_SLOTS, pity: 8, cost: { gems: 50 }, set: 4, forever: true, tone: "#6FBF8E" });
+  base.splice(5, 0, { key: "s5", id: "s5", group: "core", label: "SET 5", name: "Set 5: The Living Ruins", sub: "Sixteen new cards, found only here: tide-court nobles, moss-grown golems and the beasts of the old forest. Priced like Set 4 (an assumption).", slots: S5_SLOTS, pity: 8, cost: { gems: 50 }, set: 5, forever: true, tone: "#4FA6C9" });
+  base.splice(6, 0, { key: "s6", id: "s6", group: "core", label: "SET 6", name: "Set 6: Legion and Legend", sub: "Sixteen new cards, found only here: the laurel legion, the monsters of old myth and the folk of the mountains and forest. Priced like Set 5 (an assumption).", slots: S6_SLOTS, pity: 8, cost: { gems: 50 }, set: 6, forever: true, tone: "#C0392B" });
+  base.splice(7, 0, { key: "secret", id: "secret", group: "core", label: "SECRET", name: "Secret Summon", sub: "The only place Secret Rares drop, with a much better chance of one in every summon. Same price as Premium.", slots: SECRET_SLOTS, pity: 8, cost: { gems: 50 }, secret: true, exPity: .5, forever: true, tone: "#E070A8" });
+  /* themed banners: always on, one for each element, each race and each kind of ability. Same odds, price and pity rule as the Faction Fest (assumption: they copy it); the themed cards are four times as likely and the hit card is always one. */
+  const th = [];
+  ELKEYS.forEach(e => th.push({ key: "el:" + e, id: "el:" + e, group: "el", label: EL[e][0].toUpperCase(), name: EL[e][0] + " Surge", sub: EL[e][0] + " cards are four times as likely, and the hit card is always one.", slots: PREM_SLOTS, pity: 8, cost: { gems: 60 }, bias: c => arCard(c).el === e, biasName: EL[e][0], forever: true, all: true, tone: EL_TONE[e] }));
+  FAC_ORDER.forEach(f => th.push({ key: "fac:" + f, id: "fac:" + f, group: "fac", label: FAC[f].toUpperCase(), name: FAC[f] + " Rally", sub: FAC[f] + " cards are four times as likely, and the hit card is always one.", slots: PREM_SLOTS, pity: 8, cost: { gems: 60 }, bias: c => facOf(c) === f, biasName: FAC[f], forever: true, all: true, tone: FAC_TONE[f] }));
+  AB_BANNERS.forEach(([k, n, sub, list, tone]) => th.push({ key: "ab:" + k, id: "ab:" + k, group: "ab", label: n.toUpperCase(), name: n, sub: sub + ". These cards are four times as likely, and the hit card is always one.", slots: PREM_SLOTS, pity: 8, cost: { gems: 60 }, bias: c => { const a = ABIL[arCard(c).active]; return !!a && list.includes(a.fam); }, biasName: n, forever: true, all: true, tone }));
+  return base.concat(th);
+}
+const S2_SLOTS = slots10([[[2, 100]], [[2, 70], [3, 30]], [[3, 70], [4, 30]], [[3, 40], [4, 50], [5, 10]], [[4, 75], [5, 25]]]);   // Set 2 has no Secret Rares: ten cards a summon, the last the hit
+const S3_SLOTS = slots10([[[1, 100]], [[1, 50], [2, 50]], [[2, 100]], [[2, 50], [3, 50]], [[3, 60], [4, 40]]]);   // Set 3 has no Secret Rares; the last card of a summon is the hit (an assumption: these odds are mine)
+const S4_SLOTS = slots10([[[2, 100]], [[2, 60], [3, 40]], [[3, 100]], [[3, 50], [4, 50]], [[4, 75], [5, 25]]]);   // Set 4 has no Secret Rares (an assumption: these odds are mine)
+const SECRET_SLOTS = slots10([[[1, 60], [2, 40]], [[1, 50], [2, 50]], [[2, 70], [3, 30]], [[3, 60], [4, 30], ["ex", 10]], [[4, 35], [5, 30], ["ex", 35]]]);   // Premium-like cards with a much higher Secret Rare chance (Premium: 5 % on the last card; here 35 % on the last, 10 % on the one before; owner: same price as other packs)
+const S5_SLOTS = slots10([[[1, 50], [2, 50]], [[2, 60], [3, 40]], [[3, 100]], [[3, 50], [4, 50]], [[4, 75], [5, 25]]]);   // Set 5 has no Secret Rares (an assumption: these odds are mine)
+const S6_SLOTS = slots10([[[2, 100]], [[2, 60], [3, 40]], [[3, 100]], [[3, 50], [4, 50]], [[4, 75], [5, 25]]]);   // Set 6 has no Secret Rares and no Commons (an assumption: these odds are mine)
+const LEG_SLOTS = slots10([[[1, 60], [2, 40]], [[1, 50], [2, 50]], [[2, 70], [3, 30]], [[3, 60], [4, 40]], [[3, 35], [4, 40], [5, 25]]]);   // Premium without Secret Rares; the pack's Legendaries are only the eight new ones
+const AB_BANNERS = [["strikers", "Strikers", "Cards whose skill deals damage", ["fire", "water", "wind", "earth", "lightning", "ice", "light", "dark", "hit"], "#ff8a5a"], ["guardians", "Guardians", "Cards whose skill heals, shields or cleanses", ["heal", "shield", "cleanse"], "#6fe0a0"], ["warbringers", "Warbringers", "Cards whose skill buffs, speeds up, grows or pacts", ["buff", "haste", "grow", "pact"], "#ffd05a"], ["tacticians", "Tacticians", "Cards whose skill stuns, strips or marks", ["stun", "strip", "mark"], "#9fb4ff"]];
+const POOL_GROUPS = [["rot", "Rotating summons"], ["core", "Core summons"], ["el", "Element banners"], ["fac", "Race banners"], ["ab", "Ability banners"]];
+const poolByKey = k => activePools().find(p => p.key === k) || activePools()[0];
+/* ----- drawing cards ----- */
+const SECRETS = () => POOL.filter(c => c.ex);
+const poolBase = pool => (pool.secret ? POOL.concat(SEC7) : pool.set === 6 ? POOL6 : pool.set === 5 ? POOL5 : pool.set === 4 ? POOL4 : pool.set === 3 ? POOL3 : pool.set === 2 ? POOL2 : (pool.all ? POOLALL : POOL.concat(LEG7)).filter(c => !c.ex));   // Secret Rares are only in the Secret pack
+function pickCard(pool, r, taken, top, st, rnd = Math.random) {
+  const base = poolBase(pool); if (r === "ex" && !base.some(c => c.ex)) r = 5;   // (a pool with no Secret Rares gives its Legendary instead)
+  let list = r === "ex" ? base.filter(c => c.ex) : base.filter(c => !c.ex && c.lv === r);
+  const free = l => l.filter(c => !taken.includes(c.id)), choose = l => { const f = free(l); const a = f.length ? f : l; return a[Math.floor(rnd() * a.length)]; };
+  if (pool.featured) {
+    const feat = pool.featured.map(id => BY[id]).filter(c => (r === "ex" ? c.ex : !c.ex && c.lv === r));
+    if (feat.length) { let want = rnd() < .5; if (r === 5 && st.miss) want = true; if (want) { if (r === 5) st.miss = false; return choose(feat); } if (r === 5) st.miss = true; list = list.filter(c => !pool.featured.includes(c.id)); }
+  }
+  if (pool.bias) { const b = list.filter(pool.bias); if (b.length) list = top ? b : list.concat(b, b, b); }
+  return choose(list);
+}
+/* one summon: ten cards from this pool, the last the hit; st is the pool's pity record ({ pity, miss }) and is updated */
+function rollSummon(pool, st, rnd = Math.random) {
+  const out = [];
+  pool.slots.forEach((rates, i) => {
+    let r = wpick(rates, rnd); const top = i === PACK.size - 1;
+    if (top && st.pity >= pool.pity - 1) r = rnd() < (pool.exPity || .2) ? "ex" : 5;
+    out.push(pickCard(pool, r, out.map(c => c.id), top, st, rnd));
+  });
+  st.pity = Math.max(...out.map(rarOf)) >= 5 ? 0 : st.pity + 1;
+  return out.sort((a, b) => rarOf(a) - rarOf(b));
+}
+
+
 /* ===== CLASH screens: the Battle tab (home, campaign, ranked), the deck editor, the match ===== */
 const kshort = (n, m = 11) => (n.length > m ? n.slice(0, m - 1) + "." : n);
 const energyPips = (e) => Array.from({ length: CK.EMAX }, (_, i) => `<i class="${i < e ? "on" : ""}"></i>`).join("");
@@ -5484,7 +5578,7 @@ function campBlurb(ch, k) {   // one line of flavour for a stage: the first narr
 function campRewards(ch, k, first) {
   const n = CAMP[ch].foes.length, boss = campPos(ch, k).boss, fin = k === n - 1, m = campMode(ch, k), ti = typeof chestTier === "function" ? chestTier(m, true) : -1;
   const coins = !first ? ECON.campRepeat : boss ? ECON.campBoss : ECON.campFirst, slot = (ico, n2, lab) => `<div class="rw"><span class="rwi">${ico}</span><b>${n2}</b>${lab ? `<small>${lab}</small>` : ""}</div>`;
-  return slot(ic("coin", ""), "×" + coins, "") + slot(ic("xp", ""), "×" + (first ? 30 : 10), "xp") + (first && fin ? slot(ic("gem", ""), "×" + ECON.region.gems, "") : "") + (ti >= 0 && typeof chestImg === "function" ? slot(chestImg(ti), "×1", "") : "");
+  return slot(ic("coin", ""), "×" + coins, "") + slot(ic("xp", ""), "×" + (first ? 30 : 10), "xp") + (first ? slot(ic("gem", ""), "×" + (ECON.campGems + (fin ? ECON.region.gems : 0)), "") : "") + (ti >= 0 && typeof chestImg === "function" ? slot(chestImg(ti), "×1", "") : "");
 }
 /* the quest screen (2026-11 redesign): the season painting as a hero, a painted map with the stages on a glowing winding path, and the next stage with its foe, its rewards and a big Continue */
 function viewCamp(v) {
@@ -5528,7 +5622,7 @@ function viewCamp(v) {
 }
 function campSheet(ch, k) {
   const c = CAMP[ch], n = c.foes.length, deck = campDeck(ch, k), first = !(P.camp.cl[ch + "-" + k]), boss = campPos(ch, k).boss, fin = k === n - 1, bb = campBoss(k, ch), ep = typeof storyEp === "function" ? storyEp(ch, k) : null;
-  const prize = fin ? `${ECON.campBoss} coins and ${ECON.region.gems} gems` : boss ? `${ECON.campBoss} coins` : `${ECON.campFirst} coins`;
+  const prize = (boss ? ECON.campBoss : ECON.campFirst) + " coins and " + ECON.campGems + " gems" + (fin ? " (finish the whole season for " + ECON.region.gems + " bonus gems)" : "");
   openSheet(`<span class="ribbon">${esc(c.foes[k]).toUpperCase()}</span><p class="note" style="text-align:center;margin:0 0 8px">Season ${ch + 1} · Episode ${k + 1}${ep ? ": " + esc(ep.t) : ""}<br>${esc(c.name)} · ${c.els.map(e => `<span class="elchip el-${e}">${elIco(e)}${EL[e][0]}</span>`).join(" + ")}${boss ? ` · boss: +${bb.core} health, +1 energy` : ""}</p><p class="note" style="margin:0 0 4px;text-align:center">THEIR DECK: 12 cards incl. skill cards, 5 creatures start on the field</p><div class="kd6">${deck.map(id => kcardMini(id)).join("")}</div><p class="note" style="text-align:center;margin:10px 0 0">${esc(c.hint)}</p><p class="note" style="text-align:center;margin:4px 0 0">${first ? "First win: " + prize + " and 30 XP." : "Beaten. A win pays " + ECON.campRepeat + " coins."}</p><div class="row c" style="margin-top:12px"><button class="btn yellow big" data-ck="campGo" data-ch="${ch}" data-k="${k}">FIGHT</button>${ep ? `<button class="btn" data-ck="storyEp" data-ch="${ch}" data-k="${k}">Story</button>` : ""}<button class="btn dark" data-act="closeModal">Back</button></div>`);
 }
 /* ----- How to play: pages, each with a real screenshot of the game (art_new/tut_*) ----- */
@@ -5717,6 +5811,7 @@ async function ckFight(auto) {
 /* how a turn-based fight ended, in words (a fight decided by the round limit otherwise shows only 40 to 40) */
 function ckWhyText() { const w = G && G.why; return w === "rounds" ? "Round limit reached: more health left wins" : w === "health" ? "Round limit reached, health tied: the cards' remaining health decided it" : w === "resigned" ? (G.online ? "You resigned" : "You gave up") : w === "missed" ? "Two turns missed in a row" : w === "left" || w === "timeout" || w === "resigned2" ? (G.whyMsg || "Your opponent left") : ""; }
 function ckResultPlain() {
+  if (typeof introDone === "function") introDone("match");
   const w = G.winner, win = w === ME, draw = w === -1, tut = G.mode && G.mode.tut; (draw && sfx("draw"));
   openSheet(`<div class="res ${win ? "win" : draw ? "draw" : "lose"}"><b class="rtitle">${win ? "VICTORY" : draw ? "DRAW" : "DEFEAT"}</b><small class="rsub">${G.arena ? "Match time " + arClock(G.time) : ckWhyText()}</small>` +
     `<div class="rcores"><div class="me"><small>YOU</small><b>${Math.max(0, Math.ceil(G.s[ME].core))}</b></div><i>${G.arena ? "CORE" : "HEALTH"}</i><div class="foe"><small>${esc((G.oppName || (G.arena && AM && AM.opp) || "FOE").toString().toUpperCase().slice(0, 9))}</small><b>${Math.max(0, Math.ceil(G.s[1 - ME].core))}</b></div></div>` +
@@ -5724,13 +5819,14 @@ function ckResultPlain() {
   lockSheet();
 }
 function ckResult() {
+  if (typeof introDone === "function" && G && G.over) introDone("match");
   if (G && !G.verified) return ckResultPlain();
   const w = G.winner, win = w === ME, draw = w === -1, mode = G.mode || { kind: "practice" }, L = G.level || 0; rollover(); P.mis.play++; if (typeof msAdd === "function") msAdd("play"); let promo = "", dust = 0, packs = 0, xp = 0, extra = "", coins = 0, gems = 0;
   if (win) { P.mis.win++; if (typeof msAdd === "function") msAdd("win"); }
   if (mode.kind === "practice") { P.ck.w += win ? 1 : 0; P.ck.l += win || draw ? 0 : 1; xp = win ? 25 + 10 * L : 10; coins = win ? ECON.pracWin + ECON.pracLv * L : ECON.loss; }
   else if (mode.kind === "camp") {
     const key = mode.ch + "-" + mode.k, first = !P.camp.cl[key]; xp = win ? 30 : 10;
-    if (win) { if (first) { P.camp.cl[key] = true; if (typeof msAdd === "function") msAdd("camp"); const cn = CAMP[mode.ch].foes.length, isBoss = campPos(mode.ch, mode.k).boss, isFin = mode.k === cn - 1; coins = isBoss ? ECON.campBoss : ECON.campFirst; if (isFin) { gems = ECON.region.gems; extra = cn > 6 ? "Season cleared!" : "Region cleared!"; } else if (isBoss) extra = "Arc cleared!"; } else coins = ECON.campRepeat; } else coins = ECON.loss;
+    if (win) { if (first) { P.camp.cl[key] = true; if (typeof msAdd === "function") msAdd("camp"); const cn = CAMP[mode.ch].foes.length, isBoss = campPos(mode.ch, mode.k).boss, isFin = mode.k === cn - 1; coins = isBoss ? ECON.campBoss : ECON.campFirst; gems = ECON.campGems; const allDone = CAMP[mode.ch].foes.every((_, j) => P.camp.cl[mode.ch + "-" + j]); if (allDone) { gems += ECON.region.gems; extra = "Season cleared! +" + ECON.region.gems + " bonus gems"; } else if (isFin) extra = "Season finale cleared!"; else if (isBoss) extra = "Arc cleared!"; } else coins = ECON.campRepeat; } else coins = ECON.loss;
   } else if (mode.kind === "ranked") {
     if (win && typeof msAdd === "function") msAdd("rwin"); rankInit(); const rk = P.rank, rr0 = rrOf(rk.pts), rr1 = Math.max(0, Math.min(mode.bot ? Math.max(rr0, 6000) : RR_MAX, rr0 + rrDelta(rr0, rrOf(mode.opp), win ? "win" : draw ? "draw" : "loss"))), delta = rr1 - rr0; rk.pts = rr1 / RR_K; win ? rk.w++ : draw ? 0 : rk.l++; const after = rankTier(rk.pts);
     extra = (delta >= 0 ? "+" : "") + delta + " RR · rank " + TIERS_R[after][0] + " · " + rrOf(rk.pts) + " RR"; xp = win ? 40 : 15; coins = win ? ECON.rankWin : ECON.loss;
@@ -9770,7 +9866,7 @@ const DEAL_OFF = .3;
 function dealInfo() {
   const pools = activePools().filter(p => p.key !== "std" && p.cost && p.cost.gems); if (!pools.length) return null;
   const day = Math.floor((Date.now() - 5 * 3600e3) / 864e5), pool = pools[day % pools.length], full = pool.cost.gems * (ECON.multi - 1), price = Math.max(1, Math.ceil(full * (1 - DEAL_OFF)));
-  return { pool, full, price, done: P.dd === today() };
+  return { pool, full, price, done: P.dd === today() || P.ddn === dayNo() };
 }
 function dealPanel() {
   const x = dealInfo(); if (!x) return "";
@@ -9779,7 +9875,7 @@ function dealPanel() {
 }
 function dealBuy() {
   const x = dealInfo(); if (!x || x.done) return; if ((P.gems || 0) < x.price) return toast("Not enough gems for today's deal.");
-  P.dd = today(); summon(x.pool.key, ECON.multi, { ok: true, free: 0, coins: 0, gems: x.price });
+  if (typeof ACC !== "undefined" && ACC) return summon(x.pool.key, ECON.multi, { deal: true }); P.dd = today(); summon(x.pool.key, ECON.multi, { ok: true, free: 0, coins: 0, gems: x.price });
 }
 
 /* ---------------------------------------------------------------- 7. the rank road */
@@ -10014,7 +10110,7 @@ document.addEventListener("change", e => {
    Weekly counters reset every Monday (12:00 AM EST, same as the shop's week), season counters when the ranked season (a calendar month) turns.
    Assumption: every reward amount below is my pick; change WK, WK_BONUS, SM and SM_BONUS to retune. ===== */
 const MS_TABS = [["daily", "Daily"], ["weekly", "Weekly"], ["season", "Season"], ["ach", "Achievements"]];
-let MST = "daily";
+let MST = "";   // the open tab; empty: Welcome while welcome missions are left, else Daily
 const rankVal = () => { try { rankInit(); return rankInfo(P.rank.pts).t; } catch (_) { return 0; } };
 const WK = [
   { id: "w_win", t: "Win 10 matches", k: "win", need: 10, g: 30, go: "battle" }, { id: "w_play", t: "Play 20 matches", k: "play", need: 20, c: 800, go: "battle" },
@@ -10077,8 +10173,9 @@ function msAch() {
 function msView(v) {
   msInit(); rollover(); v.classList.add("qst");
   const dot = k => (k === "daily" ? claimCount() > 0 : k === "weekly" ? msClaimable(P.wkm, WK) > 0 : k === "season" ? msClaimable(P.snm, SM) > 0 : false);
-  v.innerHTML = `<h1 class="ms-h"><i></i><span>Missions</span><i></i></h1><div class="mtabs">${MS_TABS.map(([k, n]) => `<button class="${MST === k ? "on" : ""}" data-ms="tab" data-t="${k}">${n}${dot(k) ? "<u></u>" : ""}</button>`).join("")}</div>` +
-    (MST === "weekly" ? msList("w") : MST === "season" ? msList("s") : MST === "ach" ? msAch() : msDaily());
+  const wl = typeof introLeft === "function" && introLeft() > 0, tabs = (wl ? [["welcome", "Welcome"]] : []).concat(MS_TABS); if (!MST || (MST === "welcome" && !wl)) MST = wl ? "welcome" : "daily";
+  v.innerHTML = `<h1 class="ms-h"><i></i><span>Missions</span><i></i></h1><div class="mtabs">${tabs.map(([k, n]) => `<button class="${MST === k ? "on" : ""}" data-ms="tab" data-t="${k}">${n}${dot(k) ? "<u></u>" : ""}</button>`).join("")}</div>` +
+    (MST === "welcome" ? introListHtml() : MST === "weekly" ? msList("w") : MST === "season" ? msList("s") : MST === "ach" ? msAch() : msDaily());
 }
 document.addEventListener("click", e => {
   const b = e.target.closest && e.target.closest("[data-ms]"); if (!b) return; const a = b.dataset.ms;
@@ -10530,27 +10627,11 @@ document.addEventListener("change", e => { if (e.target && e.target.id === "avel
      Tokens  strictly for events (mini stories and event quests, none yet); leftover Tokens convert to Gems or Coins in the Exchange
    Pools are permanent (Standard, Premium, Set 2, the element / race / ability banners) or rotate on a schedule worked out from the calendar (no server needed): Rising Star, Faction Fest and the Element Festival.
    Every summon is ten cards (the last one is the hit). Every price, rate and payout below is a placeholder for tuning. */
-const ECON = {
-  startCoins: 3000, startGems: 0,
-  sell: { 1: 10, 2: 20, 3: 50, 4: 120, 5: 300, 6: 500 },   // a spare copy sells for this, and a duplicate past three copies turns into it
-  std: 500, login: { coins: 80 }, allFour: { gems: 5 }, levelCoins: 100, level5: { gems: 10, coins: 300 }, region: { gems: 20 }, tierUp: { gems: 25, coins: 500 },
-  pracWin: 40, pracLv: 12, loss: 10, campFirst: 200, campBoss: 500, campRepeat: 55, rankWin: 65, rankDaily: 150, onlineWin: 60,
-  multi: 10,                                                 // a 10-summon costs 9
-  tokGems: 10, tokCoins: 800,                                // one Token converts to this many Gems or Coins
-};
 /* the Shop: real-money packages of Gems (with a bonus) and Coins. Not connected to a payment provider yet, so the buttons say so. */
 const IAP = [   // placeholder ladder: the $5 and $10 rows are the ones you gave; the rest follow their curve (more bonus and more Coins per dollar as the price rises)
   { id: "g1", usd: "$0.99", gems: 100, bonus: 0, coins: 1000 }, { id: "g5", usd: "$4.99", gems: 500, bonus: 40, coins: 5000 }, { id: "g10", usd: "$9.99", gems: 1200, bonus: 200, coins: 15000 },
   { id: "g20", usd: "$19.99", gems: 2500, bonus: 500, coins: 35000 }, { id: "g50", usd: "$49.99", gems: 6500, bonus: 1500, coins: 100000 }, { id: "g100", usd: "$99.99", gems: 13500, bonus: 4000, coins: 220000 }, { id: "g200", usd: "$199.99", gems: 28000, bonus: 10000, coins: 500000 },
 ];
-const PREM_SLOTS = slots10([[[1, 60], [2, 40]], [[1, 50], [2, 50]], [[2, 70], [3, 30]], [[3, 70], [4, 30]], [[3, 35], [4, 40], [5, 20], ["ex", 5]]]);
-const FAC_ORDER = ["H", "C", "D", "A", "M", "U", "B", "V"], FAC_TONE = { C: "#ffe08a", D: "#ff5a6e", A: "#d9a45a", M: "#9fb4d4", U: "#6fe0a0", B: "#ffb066", H: "#6fb4ff", V: "#b98aff" };
-const EL_TONE = { fire: "#ff6a3a", water: "#3aa0ff", wind: "#4fe0a4", earth: "#c9a05a", lightning: "#ffe03a", ice: "#9fe6ff", light: "#fff0b0", dark: "#b074ff" };
-/* All resets use standard Eastern time (EST, UTC-5, no daylight saving): days turn over at 12:00 AM EST and weeks at 12:00 AM EST on Monday. */
-const DAY = 864e5, WEEK = 7 * DAY, EST = 5 * 36e5, MON = 4 * DAY;   // 1 Jan 1970 was a Thursday, so Monday is day 4
-const estNow = () => Date.now() - EST, dayNo = () => Math.floor(estNow() / DAY), weekNo = () => Math.floor((estNow() - MON) / WEEK);
-const leftTxt = ms => { const m = Math.max(1, Math.ceil(ms / 60000)), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60); return d ? d + "d " + h + "h" : h ? h + "h " + (m % 60) + "m" : m + "m"; };
-const weekLeft = () => (weekNo() + 1) * WEEK + MON + EST - Date.now(), dayLeft = () => (dayNo() + 1) * DAY + EST - Date.now();
 const econInit = () => {
   if (P.coins == null) P.coins = ECON.startCoins; if (P.gems == null) P.gems = ECON.startGems; if (P.tokens == null) P.tokens = 0; if (!P.pools) P.pools = {};
   if (P.econv !== 2) {   // the old currencies are retired: pack tokens pay out as Standard summons' worth of coins, shards and medals as coins, event tickets become Tokens
@@ -10561,80 +10642,17 @@ const econInit = () => {
 
 /* ----- card variants: cosmetic only, never stronger (GAME_RULES_v2 section 8) -----
    Any pulled card can come out Holographic (foil), Alternate Art or Secret. Rolled per card, shown in the reveal, kept per card in P.vars; the player picks which one a card shows. */
-const VARIANTS = { holo: { name: "Holographic", short: "HOLO", chance: .08 }, alt: { name: "Alternate Art", short: "ALT ART", chance: .03 }, secret: { name: "Secret", short: "SECRET", chance: .005 } };
-const VAR_ORDER = ["secret", "alt", "holo"];
-function rollVariant() { let r = Math.random(); for (const k of VAR_ORDER) { r -= VARIANTS[k].chance; if (r < 0) return k; } return ""; }
 function grantVariant(id, v) { P.vars = P.vars || {}; const a = (P.vars[id] = P.vars[id] || []); if (a.includes(v)) return false; a.push(v); return true; }
 const varsOwned = id => ((P && P.vars && P.vars[id]) || []).filter(k => VARIANTS[k]);
 function selVariant(id) { const own = varsOwned(id), s = P && P.vsel && P.vsel[id]; if (s === "std") return ""; if (s && own.includes(s)) return s; return VAR_ORDER.find(k => own.includes(k)) || ""; }
 function setVar(id, v) { P.vsel = P.vsel || {}; P.vsel[id] = v; scheduleSave(); detail(id); }
 
-/* ----- the pools on offer right now ----- */
-const STD_RATES = { slots: PACK_SLOTS };
-function activePools() {
-  const w = weekNo(), legs = POOL.filter(c => c.lv === 5 && !c.ex), epics = POOL.filter(c => c.lv === 4), fl = legs[w % legs.length], fe = epics[(w * 3 + 1) % epics.length], fac = FAC_ORDER[(w + 3) % 8], el = ELKEYS[w % 8];
-  const base = [
-    { key: "std", id: "std", name: "Standard Summon", sub: "The everyday pool. Every card in Set 1.", slots: PACK_SLOTS, pity: 14, cost: { coins: ECON.std }, forever: true },
-    { key: "prem", id: "prem", name: "Premium Summon", sub: "Better odds and a stronger hit. Every card in Set 1.", slots: PREM_SLOTS, pity: 8, cost: { gems: 50 }, forever: true },
-    { key: "rate", id: "rate:" + w, name: "Rising Star", sub: "Two featured cards. Half of that rarity's pulls are the featured card.", slots: PREM_SLOTS, pity: 8, cost: { gems: 60 }, featured: [fl.id, fe.id], ends: weekLeft(), tone: "#ffd05a" },
-    { key: "fest", id: "fest:" + w, fac, name: "Faction Fest · " + FAC[fac], sub: FAC[fac] + " cards are four times as likely, and the hit card is always one.", slots: PREM_SLOTS, pity: 8, cost: { gems: 60 }, bias: c => facOf(c) === fac, biasName: FAC[fac], ends: weekLeft(), tone: FAC_TONE[fac] },
-    { key: "event", id: "event:" + w, name: EL[el][0] + " Festival", sub: "The " + EL[el][0] + " Festival: two cards found nowhere else, and " + EL[el][0] + " cards are four times as likely.", slots: PREM_SLOTS, pity: 8, cost: { gems: 60 }, bias: c => (S1[c.id] || [])[0] === el, biasName: EL[el][0], ends: weekLeft(), tone: EL_TONE[el], el, featured: evOf(el).sort((a, b) => b.lv - a.lv).map(c => c.id), exclusive: true },
-  ];
-  base.forEach(p => { p.group = p.key === "std" || p.key === "prem" ? "core" : "rot"; });
-  if (!EVCARDS.length) for (let i = base.length; i--;) if (base[i].key === "event") base.splice(i, 1);   // no Festival cards, no Festival banner
-  base.splice(2, 0, { key: "s2", id: "s2", group: "core", label: "SET 2", name: "Set 2: Angels & Demons", sub: "Twenty-two new cards, found only here: the Celestial choir and the Demonic court. Priced like Premium (an assumption).", slots: S2_SLOTS, pity: 8, cost: { gems: 50 }, set: 2, forever: true, tone: "#A892BA" });
-  base.splice(3, 0, { key: "s3", id: "s3", group: "core", label: "SET 3", name: "Set 3: Wild Crowns", sub: "Seventeen new cards, found only here: crowned beasts, little dragons and the hollow knights. Priced like Set 2 (an assumption).", slots: S3_SLOTS, pity: 8, cost: { gems: 50 }, set: 3, forever: true, tone: "#C9A24A" });
-  base.splice(4, 0, { key: "s4", id: "s4", group: "core", label: "SET 4", name: "Set 4: The Drowned Fen", sub: "Eight new cards, found only here: the Undead of the fen, from a crawling cap to the Bell Witch. Priced like Set 3 (an assumption).", slots: S4_SLOTS, pity: 8, cost: { gems: 50 }, set: 4, forever: true, tone: "#6FBF8E" });
-  base.splice(5, 0, { key: "s5", id: "s5", group: "core", label: "SET 5", name: "Set 5: The Living Ruins", sub: "Sixteen new cards, found only here: tide-court nobles, moss-grown golems and the beasts of the old forest. Priced like Set 4 (an assumption).", slots: S5_SLOTS, pity: 8, cost: { gems: 50 }, set: 5, forever: true, tone: "#4FA6C9" });
-  base.splice(6, 0, { key: "s6", id: "s6", group: "core", label: "SET 6", name: "Set 6: Legion and Legend", sub: "Sixteen new cards, found only here: the laurel legion, the monsters of old myth and the folk of the mountains and forest. Priced like Set 5 (an assumption).", slots: S6_SLOTS, pity: 8, cost: { gems: 50 }, set: 6, forever: true, tone: "#C0392B" });
-  base.splice(7, 0, { key: "secret", id: "secret", group: "core", label: "SECRET", name: "Secret Summon", sub: "The only place Secret Rares drop, with a much better chance of one in every summon. Same price as Premium.", slots: SECRET_SLOTS, pity: 8, cost: { gems: 50 }, secret: true, exPity: .5, forever: true, tone: "#E070A8" });
-  /* themed banners: always on, one for each element, each race and each kind of ability. Same odds, price and pity rule as the Faction Fest (assumption: they copy it); the themed cards are four times as likely and the hit card is always one. */
-  const th = [];
-  ELKEYS.forEach(e => th.push({ key: "el:" + e, id: "el:" + e, group: "el", label: EL[e][0].toUpperCase(), name: EL[e][0] + " Surge", sub: EL[e][0] + " cards are four times as likely, and the hit card is always one.", slots: PREM_SLOTS, pity: 8, cost: { gems: 60 }, bias: c => arCard(c).el === e, biasName: EL[e][0], forever: true, all: true, tone: EL_TONE[e] }));
-  FAC_ORDER.forEach(f => th.push({ key: "fac:" + f, id: "fac:" + f, group: "fac", label: FAC[f].toUpperCase(), name: FAC[f] + " Rally", sub: FAC[f] + " cards are four times as likely, and the hit card is always one.", slots: PREM_SLOTS, pity: 8, cost: { gems: 60 }, bias: c => facOf(c) === f, biasName: FAC[f], forever: true, all: true, tone: FAC_TONE[f] }));
-  AB_BANNERS.forEach(([k, n, sub, list, tone]) => th.push({ key: "ab:" + k, id: "ab:" + k, group: "ab", label: n.toUpperCase(), name: n, sub: sub + ". These cards are four times as likely, and the hit card is always one.", slots: PREM_SLOTS, pity: 8, cost: { gems: 60 }, bias: c => { const a = ABIL[arCard(c).active]; return !!a && list.includes(a.fam); }, biasName: n, forever: true, all: true, tone }));
-  return base.concat(th);
-}
-const S2_SLOTS = slots10([[[2, 100]], [[2, 70], [3, 30]], [[3, 70], [4, 30]], [[3, 40], [4, 50], [5, 10]], [[4, 75], [5, 25]]]);   // Set 2 has no Secret Rares: ten cards a summon, the last the hit
-const S3_SLOTS = slots10([[[1, 100]], [[1, 50], [2, 50]], [[2, 100]], [[2, 50], [3, 50]], [[3, 60], [4, 40]]]);   // Set 3 has no Secret Rares; the last card of a summon is the hit (an assumption: these odds are mine)
-const S4_SLOTS = slots10([[[2, 100]], [[2, 60], [3, 40]], [[3, 100]], [[3, 50], [4, 50]], [[4, 75], [5, 25]]]);   // Set 4 has no Secret Rares (an assumption: these odds are mine)
-const SECRET_SLOTS = slots10([[[1, 60], [2, 40]], [[1, 50], [2, 50]], [[2, 70], [3, 30]], [[3, 60], [4, 30], ["ex", 10]], [[4, 35], [5, 30], ["ex", 35]]]);   // Premium-like cards with a much higher Secret Rare chance (Premium: 5 % on the last card; here 35 % on the last, 10 % on the one before; owner: same price as other packs)
-const S5_SLOTS = slots10([[[1, 50], [2, 50]], [[2, 60], [3, 40]], [[3, 100]], [[3, 50], [4, 50]], [[4, 75], [5, 25]]]);   // Set 5 has no Secret Rares (an assumption: these odds are mine)
-const S6_SLOTS = slots10([[[2, 100]], [[2, 60], [3, 40]], [[3, 100]], [[3, 50], [4, 50]], [[4, 75], [5, 25]]]);   // Set 6 has no Secret Rares and no Commons (an assumption: these odds are mine)
-const LEG_SLOTS = slots10([[[1, 60], [2, 40]], [[1, 50], [2, 50]], [[2, 70], [3, 30]], [[3, 60], [4, 40]], [[3, 35], [4, 40], [5, 25]]]);   // Premium without Secret Rares; the pack's Legendaries are only the eight new ones
-const AB_BANNERS = [["strikers", "Strikers", "Cards whose skill deals damage", ["fire", "water", "wind", "earth", "lightning", "ice", "light", "dark", "hit"], "#ff8a5a"], ["guardians", "Guardians", "Cards whose skill heals, shields or cleanses", ["heal", "shield", "cleanse"], "#6fe0a0"], ["warbringers", "Warbringers", "Cards whose skill buffs, speeds up, grows or pacts", ["buff", "haste", "grow", "pact"], "#ffd05a"], ["tacticians", "Tacticians", "Cards whose skill stuns, strips or marks", ["stun", "strip", "mark"], "#9fb4ff"]];
-const POOL_GROUPS = [["rot", "Rotating summons"], ["core", "Core summons"], ["el", "Element banners"], ["fac", "Race banners"], ["ab", "Ability banners"]];
-const poolByKey = k => activePools().find(p => p.key === k) || activePools()[0];
 let SEL = "std", SV = "summon";
 const poolState = p => (P.pools[p.id] = P.pools[p.id] || { pity: 0, miss: false });
 const packLabel = k => { const p = poolByKey(k); if (p.label) return p.label; return p.key === "std" ? "STANDARD" : p.key === "prem" ? "PREMIUM" : p.key === "rate" ? "RISING STAR" : p.key === "fest" ? "FACTION FEST" : "FESTIVAL"; };
 const packTone = k => { const p = poolByKey(k); return p.tone || ""; };
 
-/* ----- drawing cards ----- */
-const SECRETS = () => POOL.filter(c => c.ex);
-const poolBase = pool => (pool.secret ? POOL.concat(SEC7) : pool.set === 6 ? POOL6 : pool.set === 5 ? POOL5 : pool.set === 4 ? POOL4 : pool.set === 3 ? POOL3 : pool.set === 2 ? POOL2 : (pool.all ? POOLALL : POOL.concat(LEG7)).filter(c => !c.ex));   // Secret Rares are only in the Secret pack
-function pickCard(pool, r, taken, top, st) {
-  const base = poolBase(pool); if (r === "ex" && !base.some(c => c.ex)) r = 5;   // (a pool with no Secret Rares gives its Legendary instead)
-  let list = r === "ex" ? base.filter(c => c.ex) : base.filter(c => !c.ex && c.lv === r);
-  const free = l => l.filter(c => !taken.includes(c.id)), choose = l => { const f = free(l); const a = f.length ? f : l; return a[Math.floor(Math.random() * a.length)]; };
-  if (pool.featured) {
-    const feat = pool.featured.map(id => BY[id]).filter(c => (r === "ex" ? c.ex : !c.ex && c.lv === r));
-    if (feat.length) { let want = Math.random() < .5; if (r === 5 && st.miss) want = true; if (want) { if (r === 5) st.miss = false; return choose(feat); } if (r === 5) st.miss = true; list = list.filter(c => !pool.featured.includes(c.id)); }
-  }
-  if (pool.bias) { const b = list.filter(pool.bias); if (b.length) list = top ? b : list.concat(b, b, b); }
-  return choose(list);
-}
-function pullOne(pool) {
-  const st = poolState(pool), out = []; P.pulls++;
-  pool.slots.forEach((rates, i) => {
-    let r = wpick(rates); const top = i === PACK.size - 1;
-    if (top && st.pity >= pool.pity - 1) r = Math.random() < (pool.exPity || .2) ? "ex" : 5;
-    out.push(pickCard(pool, r, out.map(c => c.id), top, st));
-  });
-  st.pity = Math.max(...out.map(rarOf)) >= 5 ? 0 : st.pity + 1;
-  return out.sort((a, b) => rarOf(a) - rarOf(b));
-}
-
+function pullOne(pool) { P.pulls++; return rollSummon(pool, poolState(pool)); }   // a summon rolled on this phone (a guest, or no connection)
 /* ----- paying: what a summon of n will spend ----- */
 function payPlan(pool, n) {
   const p = { ok: true, free: 0, coins: 0, gems: 0 }, unit = pool.cost;
@@ -10645,10 +10663,15 @@ function payPlan(pool, n) {
   return p;
 }
 const planLabel = p => p.free ? "Free pack" : [p.coins ? ic("coin", "") + p.coins : "", p.gems ? ic("gem", "") + p.gems : ""].filter(Boolean).join(" + ");
+/* A signed-in player's summon is rolled by the server (2026-12): the save goes up first, the server rolls, charges and grants, and sends the new save back.
+   Only a phone with no account or no connection rolls its own (that progress never reaches an account). ov: { deal: true } for the daily deal, { intro: true } for the welcome summon. */
+let SUMB = false;
 function summon(key, n = 1, ov) {
-  rollover(); econInit(); const pool = poolByKey(key), plan = ov || payPlan(pool, n);
-  if (!plan.ok) return toast(pool.key === "std" ? "Not enough coins. Winning fights earns more." : "Not enough gems. Region clears, ranked tiers and daily goals earn them, or visit the Shop.");
+  rollover(); econInit(); const pool = poolByKey(key), plan = ov && (ov.deal || ov.intro) ? Object.assign({ ok: true, free: 0, coins: 0, gems: 0 }, ov) : ov || payPlan(pool, n);
+  if (!plan.ok) return toast(pool.key === "std" ? "Not enough coins. Winning fights earns more." : "Not enough gems. Story episodes, missions and ranked tiers earn them, or visit the Shop.");
   tiltAsk();
+  if (typeof ACC !== "undefined" && ACC && typeof srvOn === "function" && srvOn()) return void summonSrv(key, n, plan);
+  if (plan.intro) { P.intro = P.intro || {}; if (P.intro.free) return toast("The welcome summon was already used."); P.intro.free = 1; }
   if (plan.free) { P.fp.n--; if (P.fp.n === PACK.freeMax - 1) P.fp.t = Date.now(); }
   P.coins -= plan.coins; P.gems -= plan.gems;
   P.mis.sum += n; if (typeof msAdd === "function") msAdd("sum", n); const res = [];
@@ -10656,6 +10679,23 @@ function summon(key, n = 1, ov) {
   res.forEach(x => { P.recent = [x.c.id].concat((P.recent || []).filter(i => i !== x.c.id)).slice(0, 16); });
   scheduleSave(); chrome(); PK = { res, i: 0, flipped: false, torn: false, kind: key, multi: n > 1, n };
   if (n > 1) return packSummary(); packStage();
+}
+async function summonSrv(key, n, plan) {
+  if (SUMB) return; SUMB = true; toast("Summoning…");
+  try {
+    if (P.us && typeof cloudPushNow === "function") await cloudPushNow();
+    if (P.us) return toast("Your progress could not be saved first. Check your connection and try again.");
+    const r = await cloudCall("/summon", { key, n, plan: plan.intro ? "intro" : plan.deal ? "deal" : "pay", base: P.rev || 0 });
+    if (!r || !r.ok) { if (r && r.conflict && typeof cloudSync === "function") cloudSync(); return toast((r && r.err) || (r && r.net ? "No connection: summons need the server." : "The summon did not go through.")); }
+    let o; try { o = JSON.parse(r.data); } catch (_) { return toast("The summon came back unreadable. Reopen the game."); }
+    P = o; P.acct = ACC.name; P.rev = r.rev; P.us = 0; if (typeof purgeGone === "function") purgeGone(); econInit(); rollover(); persist();   // the server's save, with the new cards already in it
+    if (plan.deal) P.dd = today(); P.mis.sum += n; if (typeof msAdd === "function") msAdd("sum", n);
+    const res = r.res.filter(x => BY[x.id]).map(x => ({ c: BY[x.id], r: x.r, v: x.v || "", nv: !!x.nv }));
+    res.forEach(x => { P.recent = [x.c.id].concat((P.recent || []).filter(i => i !== x.c.id)).slice(0, 16); });
+    scheduleSave(); chrome(); PK = { res, i: 0, flipped: false, torn: false, kind: r.pool || key, multi: n > 1, n };
+    if (plan.intro && typeof introSummoned === "function") introSummoned();
+    if (n > 1) return packSummary(); packStage();
+  } finally { SUMB = false; }
 }
 function sellCopy(id) { const c = BY[id], n = P.own[id] || 0; if (n < 2) return toast("Keep at least one copy."); P.own[id]--; const v = ECON.sell[rarOf(c)]; P.coins += v; scheduleSave(); chrome(); toast("+" + v + " coins"); detail(id); }
 function earn(coins, gems) { P.coins = (P.coins || 0) + (coins || 0); P.gems = (P.gems || 0) + (gems || 0); }
@@ -11283,7 +11323,7 @@ const TUT = [
   { hold: false, at: ["#arb0", "#arl0"], h: "Play your card", b: "Tap the card in your hand. A creature: tap one of your lanes to swap it in (free). A skill card: tap its target. Skill cards heal, shield or weaken, and are gone after one use.", done: () => tutHas("swap") || tutHas("play") },
   { hold: false, at: [".tnend"], h: "End your turn", b: "Press End turn. Your orders play out, the fastest card first, and then it's the trainer's turn.", done: () => tutHas("end") },
   { hold: true, at: null, h: "Coins", b: "Winning fights, the daily login and the daily missions earn Coins. A Standard summon costs 500 Coins, and you get a free pack every day." },
-  { hold: true, at: null, h: "Gems", b: "Gems buy every other summon: Premium, Set 2, the weekly rotating pools and the banners. Earn a few from campaign regions, ranked tiers and the daily list, or buy more in the Shop on the Packs tab." },
+  { hold: true, at: null, h: "Gems", b: "Gems buy every other summon: Premium, Set 2, the weekly rotating pools and the banners. Every story episode pays 45 the first time and a whole season 150 more, so a season pays a Premium ten-summon. Missions and ranked tiers pay more, and the Shop on the Packs tab sells them." },
   { hold: true, at: null, h: "Tokens", b: "Tokens are only for events, which are coming later. Any Tokens you have left over turn into Gems or Coins in the Exchange, next to the Shop on the Packs tab." },
   { hold: true, at: ["#core1"], h: "Win the fight", b: "Bring the trainer's health to 0. When the trainer has no cards left in play, tap one of your cards, then the trainer, to hit them directly. Elements chain into each other: How to play in Settings lists them. Good luck!" },
 ];
@@ -11309,7 +11349,7 @@ function tutRect(sel) {
 }
 function tutShow(n) {
   const T = AM.tut; T.step = n; const s = TUT[n]; let c = document.getElementById("tutc");
-  if (!s) { P.tut = 1; scheduleSave(); tutEnd(); AM.tut = null; return; }
+  if (!s) { P.tut = 1; scheduleSave(); tutEnd(); AM.tut = null; if (typeof introDone === "function") introDone("match"); return; }
   if (!c) { c = document.createElement("div"); c.id = "tutc"; document.body.appendChild(c); }
   AM.hold = !!s.hold; const r = tutRect(s.at), pad = 6, vh = innerHeight, low = r ? (r.t + r.b) / 2 > vh * .5 : false, last = n === TUT.length - 1;
   c.className = s.hold ? "block" : "pass";
@@ -11330,6 +11370,129 @@ document.addEventListener("click", e => {
   if (a === "next") return tutShow(AM.tut.step + 1);
   if (a === "end") { P.tut = 1; scheduleSave(); tutEnd(); AM.tut = null; toast("You can replay the tutorial from Settings."); }
 });
+
+/* ===== intro.js: the welcome missions (owner, 2026-12). Six guided walkthroughs for a new player, each worth ECON.intro.gems (100) once:
+   find your way around, a first match, deck editing, friends (a look only), online matches (a look only) and a first summon (a free Premium ten-summon).
+   The walkthroughs are scripted and forced: a dim layer blocks the whole screen except the one control the step is about, and the step moves on when that control is tapped.
+   Steps that only explain have a Next button. The server pays each mission once (intro.d counts, see guardProfile) and rolls the free summon itself (/summon, plan "intro"). ===== */
+const INTRO = [
+  { id: "nav", t: "Find your way", s: "A tour of the five tabs.", steps: () => [
+    { go: () => { closeModal(); show("battle"); } },
+    { h: "Welcome to Triad Summons", b: "This short tour shows you around. Each welcome mission pays 100 gems, and the last one opens a free ten-summon." },
+    { at: '#nav [data-k="cards"]', tap: true, h: "Cards", b: "Your collection and your decks live here. Tap Cards." },
+    { at: '#nav [data-k="summon"]', tap: true, h: "Packs", b: "Summons, the Shop and the Exchange. Tap Packs." },
+    { at: '#nav [data-k="daily"]', tap: true, h: "Missions", b: "Daily, weekly and season goals pay coins and gems. Tap Missions." },
+    { at: '#nav [data-k="versus"]', tap: true, h: "Friends", b: "Friends, invites and private rooms. Tap Friends." },
+    { at: '#nav [data-k="battle"]', tap: true, h: "Battle", b: "Story, ranked, practice and online matches start here. Tap Battle." },
+  ] },
+  { id: "match", t: "First match", s: "A guided fight against a gentle trainer.", start: () => { closeModal(); if (typeof tutStart === "function") tutStart(true); } },
+  { id: "deck", t: "Build your deck", s: "Open the deck editor and save a deck.", steps: () => [
+    { go: () => { closeModal(); show("battle"); } },
+    { at: '[data-ck="deckEdit"]', tap: true, h: "Edit your deck", b: "A deck is 12 cards: creatures and up to 7 skill cards. Tap the pencil to open the editor." },
+    { at: '[data-ck="dslot"]', wait: '[data-ck="dslot"]', h: "Your deck", b: "These are the cards in this deck. Tap one to take it out." },
+    { at: '[data-ck="dpick"]', wait: '[data-ck="dpick"]', h: "Your collection", b: "Tap a card down here to put it in. Cards you own more of can go in twice (Legendaries once)." },
+    { at: '[data-ck="deckSave"]', tap: true, h: "Save", b: "When the deck is ready, save it. Tap Save.", off: "Save lights up once you change the deck. Your changes are kept only when you tap it." },
+  ] },
+  { id: "friends", t: "Friends", s: "Where friends and invites live.", steps: () => [
+    { go: () => { closeModal(); show("versus"); } },
+    { at: "#frName, #vsAcc", wait: "#frName, #vsAcc", h: "Add a friend", b: "Type a friend's game name here and press Add. They get a request; once they accept, you can see when they are online and challenge them. No need to add anyone now." },
+    { at: "#vsAcc", wait: "#vsAcc", h: "Your friends", b: "Friends, requests and the friends who are online show here. Tap a friend to challenge them to a match." },
+    { at: "#vsCode", wait: "#vsCode", h: "Room codes", b: "No account names to hand? Host a room and send its 4-letter code, or type a friend's code here to join." },
+  ] },
+  { id: "online", t: "Online matches", s: "The three ways to play another player.", steps: () => [
+    { go: () => { closeModal(); show("battle"); } },
+    { at: ".m-ranked", wait: ".m-ranked", h: "Ranked", b: "Play someone near your rating and climb the ranks for rewards. It opens at a higher level; until then you can practice." },
+    { at: ".m-unrated", wait: ".m-unrated", h: "Unrated match", b: "The same match against a real player, with no rating at stake." },
+    { at: ".m-versus", wait: ".m-versus", h: "Private match", b: "Play a friend: invite them from your friends list or share a room code. Online matches use the same board as the story, with 45-second turns." },
+  ] },
+  { id: "summon", t: "Your first summon", s: "A free Premium ten-summon.", steps: () => [
+    { go: () => { closeModal(); show("summon"); } },
+    { h: "Summons", b: "A summon is ten cards, and the last one is the best. Premium has better odds than Standard and costs gems. Your first ten Premium summons are free." },
+    { h: "Your free summon", b: "Open ten Premium summons now, free.", btn: "Summon ×10", fn: () => summon("prem", ECON.multi, { intro: true }), waitFor: () => !!(P.intro && P.intro.free) },
+  ] },
+];
+const INTRO_GEMS = () => (typeof ECON !== "undefined" && ECON.intro ? ECON.intro.gems : 100);
+const introInit = () => { if (P && !P.intro) P.intro = {}; if (P && !P.intro.d) P.intro.d = {}; };
+const introLeft = () => { if (!P) return 0; introInit(); return INTRO.filter(m => !P.intro.d[m.id]).length; };
+const introNext = () => { introInit(); return INTRO.find(m => !P.intro.d[m.id]) || null; };
+/* a mission is done: pay it once and offer the next one */
+function introDone(id) {
+  if (!P) return; introInit(); if (P.intro.d[id] || !INTRO.some(m => m.id === id)) return;
+  P.intro.d[id] = 1; INTRO_DONE_AT = Date.now(); earn(0, INTRO_GEMS()); scheduleSave(); chrome(); sfx("claim"); uiHaptic("ok");
+  const nx = introNext(), m = INTRO.find(x => x.id === id);
+  setTimeout(() => {
+    if ((typeof G !== "undefined" && G && !G.over) || !$("#modal").hidden) return toast("Welcome mission done: +" + INTRO_GEMS() + " gems");
+    openSheet(`<h2 class="fat">MISSION COMPLETE</h2><p class="note" style="text-align:center;margin:0 0 8px"><b>${esc(m.t)}</b> · ${ic("gem", "")} +${INTRO_GEMS()} gems</p>` +
+      (nx ? `<p class="note" style="text-align:center">Next: <b>${esc(nx.t)}</b>. ${esc(nx.s)}</p><div class="row c" style="margin-top:10px;gap:8px"><button class="btn yellow" data-in="start" data-id="${nx.id}">Start</button><button class="btn sm dark" data-act="closeModal">Later</button></div>`
+        : `<p class="note" style="text-align:center">That's every welcome mission. Good luck out there!</p><div class="row c" style="margin-top:10px"><button class="btn yellow" data-act="closeModal">Let's go</button></div>`));
+  }, 450);
+}
+function introSummoned() { /* the free summon came back: the mission finishes once the cards are shown (see GD.waitFor) */ }
+/* the list on the Missions tab (and the welcome offer at the start) */
+function introListHtml() {
+  introInit(); const nx = introNext(), done = INTRO.length - introLeft();
+  return msBanner("Welcome Missions", "Learn the game: " + INTRO_GEMS() + " gems each, and a free ten-summon at the end", msRing(done, INTRO.length, "welcome missions"), msTrack(INTRO, ic("gem", "") + "<small>×" + INTRO_GEMS() * INTRO.length + "</small>", done)) +
+    `<div class="mlist">${INTRO.map(m => { const ok = !!P.intro.d[m.id], cur = nx && nx.id === m.id;
+      return `<div class="mrow ${ok ? "dn" : ""}"><i class="mi">${ic(m.id === "summon" ? "summon" : m.id === "match" || m.id === "online" ? "swords" : m.id === "deck" ? "cards" : "daily", "")}</i><div class="mt"><b>${esc(m.t)}</b><small class="ms">${esc(m.s)}</small></div><span class="mrw">${ic("gem", "")}<b>×${INTRO_GEMS()}</b></span>${ok ? '<button class="btn sm" disabled>Done ✓</button>' : `<button class="btn sm ${cur ? "yellow" : "dark"}" data-in="start" data-id="${m.id}" ${cur ? "" : "disabled"}>${cur ? "Start" : "Locked"}</button>`}</div>`; }).join("")}</div>`;
+}
+function introOffer() {
+  const nx = introNext(); if (!nx) return;
+  openSheet(`<h2 class="fat">WELCOME!</h2><p class="note" style="text-align:center;margin:0 0 10px">Six short welcome missions show you the game. Each pays ${INTRO_GEMS()} gems, and the last one opens a free Premium ten-summon.</p><div class="row c" style="gap:8px"><button class="btn yellow" data-in="start" data-id="${nx.id}">Start: ${esc(nx.t)}</button><button class="btn dark" data-in="later">Later</button></div><p class="note" style="text-align:center;margin:10px 0 0;font-size:12px">They stay on the Missions tab.</p>`); lockSheet();
+}
+let INTRO_ASKED = 0, INTRO_DONE_AT = 0;
+function introMaybe() {
+  if (!P || !introLeft() || GD || INTRO_ASKED > 6 || (typeof G !== "undefined" && G && !G.over) || (typeof TN !== "undefined" && TN) || Date.now() - INTRO_DONE_AT < 4000 || P.introLater === today()) return; INTRO_ASKED++;   // never while a walkthrough or a fight is on
+  if (!$("#modal").hidden || document.getElementById("gate")) return void setTimeout(introMaybe, 2500);   // wait for the sign-in and name sheets
+  introOffer();
+}
+function introStart(id) {
+  const m = INTRO.find(x => x.id === id); if (!m || (P.intro && P.intro.d[id])) return; closeModal();
+  if (m.start) return m.start(); guideRun(m.id, m.steps());
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest && e.target.closest("[data-in]"); if (!b) return; const a = b.dataset.in;
+  if (a === "start") return introStart(b.dataset.id);
+  if (a === "later") { P.introLater = today(); scheduleSave(); return closeModal(); }
+});
+
+/* ----- the guide: a forced walkthrough. Everything outside the highlighted control is blocked. ----- */
+let GD = null;
+function guideRun(id, steps) { guideEnd(); GD = { id, steps, i: -1, t: 0 }; guideNext(); }
+function guideEnd() { const c = document.getElementById("gdc"); if (c) c.remove(); if (GD) { clearInterval(GD.t); GD = null; } }
+function guideNext() {
+  if (!GD) return; clearInterval(GD.t); GD.i++; const s = GD.steps[GD.i];
+  if (!s) { const id = GD.id; guideEnd(); return introDone(id); }
+  if (s.go) { s.go(); return setTimeout(guideNext, 350); }
+  const sel = s.wait || s.at; let tries = 0;
+  const ready = () => !sel || !!document.querySelector(sel);
+  if (!ready()) { GD.t = setInterval(() => { if (!GD) return; if (ready()) { clearInterval(GD.t); guideShow(s); } else if (++tries > 40) { clearInterval(GD.t); guideNext(); } }, 150); return; }   // a control that never shows is skipped after 6 s
+  guideShow(s);
+}
+function guideRect(sel) { const e = sel && [...document.querySelectorAll(sel)].find(x => x.getBoundingClientRect().width > 0); if (!e) return null; try { e.scrollIntoView({ block: "center", behavior: "instant" }); } catch (_) {} const r = e.getBoundingClientRect(); return r.width ? r : null; }
+function guideShow(s) {
+  let c = document.getElementById("gdc"); if (!c) { c = document.createElement("div"); c.id = "gdc"; document.body.appendChild(c); }
+  const tgt = s.at && [...document.querySelectorAll(s.at)].find(x => x.getBoundingClientRect().width > 0); if (s.tap && tgt && tgt.disabled) s = Object.assign({}, s, { tap: false, b: s.off || s.b });
+  const r = guideRect(s.at), pad = 6, W = innerWidth, Hh = innerHeight, n = GD.steps.filter(x => !x.go).length, k = GD.steps.slice(0, GD.i + 1).filter(x => !x.go).length;
+  const box = r ? { l: Math.max(0, r.left - pad), t: Math.max(0, r.top - pad), r: Math.min(W, r.right + pad), b: Math.min(Hh, r.bottom + pad) } : null, low = box ? (box.t + box.b) / 2 > Hh * .5 : false;
+  const blk = (l, t, w, h) => `<i class="gdb" style="left:${l}px;top:${t}px;width:${w}px;height:${h}px"></i>`;
+  const walls = box ? blk(0, 0, W, box.t) + blk(0, box.b, W, Hh - box.b) + blk(0, box.t, box.l, box.b - box.t) + blk(box.r, box.t, W - box.r, box.b - box.t) + `<i class="gdh" style="left:${box.l}px;top:${box.t}px;width:${box.r - box.l}px;height:${box.b - box.t}px"></i>` : blk(0, 0, W, Hh);
+  const btn = s.btn ? `<button class="btn sm yellow" data-gd="fn">${esc(s.btn)}</button>` : s.tap ? "" : `<button class="btn sm yellow" data-gd="next">Next</button>`;
+  c.innerHTML = walls + `<div class="tutcard gdcard ${low ? "top" : "bot"}"><small>${esc(INTRO.find(m => m.id === GD.id) ? INTRO.find(m => m.id === GD.id).t : "Guide")} · step ${k} of ${n}</small><b>${esc(s.h)}</b><p>${esc(s.b)}</p><div class="row c" style="gap:8px">${btn}${s.tap ? '<em class="gdtap">Tap the highlighted button</em>' : ""}<button class="btn sm dark" data-gd="quit">Exit</button></div></div>`;
+  if (s.tap && s.at) { const el = document.querySelector(s.at); GD.target = el; } else GD.target = null;
+}
+/* taps: on the target (it goes through to the control, then the walkthrough moves on), on the coach card's buttons, or anywhere else (blocked by the walls) */
+document.addEventListener("click", e => {
+  if (!GD) return; const g = e.target.closest && e.target.closest("[data-gd]");
+  if (g) { e.stopPropagation(); const a = g.dataset.gd, s = GD.steps[GD.i];
+    if (a === "next") return guideNext();
+    if (a === "quit") { guideEnd(); return toast("You can pick the welcome missions up again on the Missions tab."); }
+    if (a === "fn" && s && s.fn) { g.disabled = true; s.fn(); if (s.waitFor) { const t0 = Date.now(); GD.t = setInterval(() => { if (!GD) return; if (s.waitFor()) { clearInterval(GD.t); const c = document.getElementById("gdc"); if (c) c.remove(); GD.wait = true; } else if (Date.now() - t0 > 30000) { clearInterval(GD.t); g.disabled = false; } }, 300); } else guideNext(); }
+    return; }
+  const s = GD.steps[GD.i]; if (s && s.tap && s.at && e.target.closest && e.target.closest(s.at) && !GD.moving) { GD.moving = true; setTimeout(() => { if (GD) GD.moving = false; guideNext(); }, 400); }
+}, true);
+/* the free summon: once its cards have been shown and the sheet is closed, the mission is done */
+document.addEventListener("click", () => { if (GD && GD.wait && $("#modal").hidden && !document.getElementById("pk")) { const id = GD.id; guideEnd(); introDone(id); } });
+window.addEventListener("resize", () => { if (GD && GD.i >= 0 && GD.steps[GD.i] && !GD.wait) guideShow(GD.steps[GD.i]); });
 
 
 /* ===== cards: collection, detail, decks ===== */
