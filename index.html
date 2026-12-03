@@ -2790,7 +2790,7 @@ let NET = null;   // { pc, dc, host, open, name, deck, theirName, theirDeck }
 const b64u = bytes => { let s = ""; bytes.forEach(x => s += String.fromCharCode(x)); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
 const unb64u = t => { t = t.replace(/-/g, "+").replace(/_/g, "/"); while (t.length % 4) t += "="; const s = atob(t); return Uint8Array.from(s, ch => ch.charCodeAt(0)); };
 /* The connection details are short: only what two phones must know (ICE name and password, the DTLS fingerprint, a few addresses). The full description is rebuilt from them on the other side. */
-const VER = "2026.12.23-o";
+const VER = "2026.12.23-p";
 const FP_BYTES = hex => Uint8Array.from(hex.match(/../g).map(h => parseInt(h, 16)));
 function sdpPack(role, sdp) {
   const L = sdp.split(/\r?\n/), get = k => { const l = L.find(x => x.startsWith(k)); return l ? l.slice(k.length).trim() : ""; };
@@ -4486,7 +4486,10 @@ const SUPDEF = [
   ["blind", "blind", ["Dim", "Blind", "Eclipse Veil"], [{ c: 1, t: "enemy", turns: 1 }, { c: 2, t: "enemy", turns: 1 }, { c: 4, t: "none", turns: 1 }]],
 ];
 for (const [fam, k, names, tiers] of SUPDEF) tiers.forEach((o, t) => { const id = fam + (t + 1); ABIL[id] = Object.assign({ id, fam, tier: t + 1, n: names[t], k }, o); });
-for (const el of ELK8) ABIL["mark_" + el] = { id: "mark_" + el, fam: "mark", tier: 1, n: "mark", k: "mark", el, c: 1, t: "enemy", noTier: 1 };
+for (const el of ELK8) ABIL["mark_" + el] = { id: "mark_" + el, fam: "mark", tier: 1, n: "mark", k: "mark", el, c: el === "ice" ? 2 : 1, t: "enemy", noTier: 1 };   // ice costs 2, like Flash Freeze
+/* what each element's effect skill does: the same status a skill of that element already gives (soak like Drench, freeze like Flash Freeze, blind like Dim, shock like a Stagger stun, expose like Expose I) */
+const MARKFX = { water: { k: "soak", t: "enemy", turns: 1 }, ice: { k: "frost", t: "enemy", turns: 1 }, dark: { k: "blind", t: "enemy", turns: 1 }, lightning: { k: "stun", t: "enemy", T: 1.4 }, light: { k: "vuln", t: "enemy", m: .24, T: 8 } };
+const MARKNAME = { water: "Soak", fire: "Ignite", ice: "Frostbind", dark: "Shroud", earth: "Tremor", wind: "Gale Charge", lightning: "Jolt", light: "Revealing Light" };
 const FAMN = { hit: "Neutral", heal: "Healing", shield: "Shielding", buff: "Attack boost", haste: "Haste", weaken: "Weaken", vuln: "Expose", slow: "Slow", stun: "Stun", poison: "Poison", silence: "Silence", regen: "Regeneration", grow: "Growth", strip: "Dispel", cleanse: "Cleansing", pact: "Pact", frost: "Freeze", drench: "Soak", blind: "Blind", fate: "Fate", trade: "Trade Places", siphon: "Siphon", raise: "Raise", overclock: "Overclock", tempo: "Energy flow", mark: "Mark" };
 for (const el of ELK8) FAMN[el] = el[0].toUpperCase() + el.slice(1);
 Object.assign(FAMN, { draw: "Draw", energy: "Energy", swap: "Swap", frenzy: "Frenzy", tide: "Tide", sacrifice: "Sacrifice" });
@@ -4494,7 +4497,7 @@ Object.assign(FAMN, { draw: "Draw", energy: "Energy", swap: "Swap", frenzy: "Fre
 const ITEMOLD = { heal1: "sk_mend", heal2: "sk_mend2", heal3: "sk_massheal", shield1: "sk_ward", shield2: "sk_aegis", shield3: "sk_massward", cleanse1: "sk_cleanse", buff2: "sk_empower", buff3: "sk_frenzy", buff4: "sk_rally", haste2: "sk_gale", grow1: "sk_sharpen", grow2: "sk_vitality", grow3: "sk_overgrow", stun2: "sk_freeze", stun3: "sk_massfreeze", weaken2: "sk_weaken", weaken3: "sk_massweaken", strip1: "sk_disrupt", strip2: "sk_massdisrupt" };
 for (const el of ELK8) ITEMOLD["mark_" + el] = "sk_m_" + el;
 const itemId = id => ITEMOLD[id] || "sk_" + id;
-const abilName = ab => (ab.noTier ? (EL[ab.el][0] + " Mark") : ab.n);
+const abilName = ab => (ab.noTier ? (MARKNAME[ab.el] || EL[ab.el][0] + " Mark") : ab.n);
 const abilFull = ab => (ab.noTier ? abilName(ab) : ab.n + (ab.tier ? " " + TIERN[ab.tier - 1] : ""));
 
 /* ----- numbers the effects read (stat points; multiplied by AR.ATKX / AR.HPX where they are attack / health) ----- */
@@ -4568,7 +4571,14 @@ function arAbil(A, s, src, ab, ti, E) {
     case "grow": each(s, T, u => { const a = (ab.a || 0) * X * E, h = (ab.h || 0) * Hh * E; u.atk += a; u.max += h; u.hp += h; u.pb.a += a; u.pb.h += h; buff(u, s, (a ? "+" + Math.round(a) + " ATK" : "") + (a && h ? " " : "") + (h ? "+" + Math.round(h) + " HP" : "")); }); return;
     case "strip": each(1 - s, T, u => { arStrip(u); u.burn = null; u.reg = null; buff(u, 1 - s, "stripped"); }); return;
     case "cleanse": each(s, T, u => { abilCured(u); u.shield += ab.v * Hh * E; buff(u, s, "cleansed"); }); return;
-    case "mark": if (T) { T.mark = { el: ab.el, t: TM ? 2 : AR.MARK_T }; buff(T, 1 - s, EL[ab.el][1] + " marked"); } return;
+    case "mark": if (!T) return;
+      if (TM) {   // the effect skill: the element's own status
+        if (MARKFX[ab.el]) return arAbil(A, s, src, MARKFX[ab.el], ti, E);
+        if (ab.el === "fire") { T.burn = { d: .4 * Hh * P3 * E, t: 2 }; T.mark = { el: "fire", t: 2 }; buff(T, 1 - s, "burning"); return; }   // burns like a tier-1 fire hit, and keeps the fire mark (a wind hit then Blazes)
+        if (ab.el === "earth") { T.slowT = Math.max(T.slowT, 1); T.groundT = Math.max(T.groundT || 0, 2); buff(T, 1 - s, "staggered"); return; }   // the earth rider: its plays cost 1 more next turn, and it is weighed down
+        if (ab.el === "wind") { T.chargeT = 2; T.mark = { el: "wind", t: 2 }; buff(T, 1 - s, "charged"); return; }   // charged air (lightning on it arcs), and the wind mark (an earth hit then Sandblasts)
+      }
+      T.mark = { el: ab.el, t: TM ? 2 : AR.MARK_T }; buff(T, 1 - s, EL[ab.el][1] + " marked"); return;
     case "pact": if (src) { src.hp = Math.max(1, src.hp - src.max * ab.cost); } if (T) { T.tmp = ab.v * E; T.tmpT = R(ab.T); buff(T, s, "+" + Math.round(ab.v * E * X) + " ATK"); } return;
     case "fate": {   // the target is sent back to its deck and the next creature of that deck takes its place
       const pile = F.pile, cand = pile.map((id, k) => ({ id, k })).filter(x => !isSkill(x.id)); if (!T || !cand.length) return;
@@ -4629,7 +4639,13 @@ function abilText(ab) {
     case "grow": return `${cap(who)} permanently gains${ab.a ? " +" + at(ab.a) + " attack" : ""}${ab.a && ab.h ? " and" : ""}${ab.h ? " +" + hp(ab.h) + " health" : ""}.`;
     case "strip": return `Strip the buffs, ward, mark and heal-over-time from ${who}.`;
     case "cleanse": return `Remove marks and harmful statuses from ${who} and give it ${hp(ab.v)} ward.`;
-    case "mark": return `Mark an enemy card with ${EL[ab.el][0]}. The next ${EL[ab.el][0]} hit on it may react.`;
+    case "mark": {
+      if (MARKFX[ab.el]) return abilText(MARKFX[ab.el]);
+      if (ab.el === "fire") return `Sets an enemy card on fire: it burns for ${hp(.4 * 3)} at the start of each of its turns, for 2 turns. It is also marked with Fire, so a Wind hit on it Blazes.`;
+      if (ab.el === "earth") return `Staggers an enemy card: its plays cost 1 more energy next turn, and it is weighed down (its own wind attacks do ${CH.GROUND_WIND}×).`;
+      if (ab.el === "wind") return `Charges the air around an enemy card for a turn: lightning on it arcs to its neighbours. It is also marked with Wind, so an Earth hit on it Sandblasts.`;
+      return `Mark an enemy card with ${EL[ab.el][0]}.`;
+    }
     case "pact": return `Pay ${pc(ab.cost)} of this card's health: ${who} gets +${at(ab.v)} attack for ${turnsTxt(ab.T)}.`;
     case "fate": return `Send an enemy card back to its deck; the ${ab.cheap ? "cheapest" : "next random"} creature of that deck takes its place${ab.stun ? ", unable to play next turn" : ""}. Fails if the deck has none.`;
     case "trade": return `${ab.weakest ? "Your weakest card" : "This card"} and an enemy card change sides${ab.heal ? "; the one you take is healed " + pc(ab.heal) : ""}${ab.stun ? "; the one you give cannot play next turn" : ""}.`;
@@ -4681,7 +4697,15 @@ function abilCands(A, s, u, ab, E) {
     case "grow": { const left = Math.min(10, Math.max(0, AR.MATCH - A.t) / 6); for (const x of al) push(x.i, ((ab.a || 0) * E * X * AR.STRIKE * left) + (ab.h || 0) * E * Hh * .5); break; }
     case "strip": { const g = x => x.u.pb.a * AR.STRIKE * 6 + x.u.pb.h + x.u.shield + (x.u.tmpT > 0 && x.u.tmp > 0 ? x.u.tmp * X * 3 : 0) + (x.u.mark ? 3 : 0) + (x.u.reg ? 4 : 0); if (ab.t === "none") push(0, fo.reduce((a, x) => a + g(x), 0)); else for (const x of fo) push(x.i, g(x)); break; }
     case "cleanse": { const g = x => (x.u.mark ? (fo.some(f => reacts(x.u.mark.el, f.u.el)) ? 8 : 3) : 0) + (x.u.burn ? 8 : 0) + (x.u.poison ? 8 : 0) + (x.u.silT > 0 ? 5 : 0) + (x.u.slowT > 0 ? 4 : 0) + (x.u.wkT > 0 ? 5 : 0) + ab.v * Hh * E * (danger(x.u) ? 1.6 : .4); if (ab.t === "none") push(0, al.reduce((a, x) => a + g(x), 0)); else for (const x of al) push(x.i, g(x)); break; }
-    case "mark": for (const f of fo) if (!f.u.mark) push(f.i, al.filter(m => reacts(ab.el, m.u.el)).length * AR.STRIKE * X * 2); break;
+    case "mark": {
+      if (A.tm && MARKFX[ab.el]) return abilCands(A, s, u, MARKFX[ab.el], E);
+      if (A.tm) { for (const f of fo) { const T = f.u; let v = 0;
+        if (ab.el === "fire") v = (T.burn ? 1 : 4) + .4 * Hh * 2 * .7 + (al.some(m => m.u.el === "wind") && !T.mark ? 3 : 0);
+        else if (ab.el === "earth") v = (T.slowT > 0 ? .5 : 2) + hit(1 - s, T) * .2;
+        else if (ab.el === "wind") v = (T.chargeT > 0 ? 0 : al.some(m => m.u.el === "lightning") ? 5 : 1) + (al.some(m => m.u.el === "earth") && !T.mark ? 3 : 0);
+        push(f.i, v); } break; }
+      for (const f of fo) if (!f.u.mark) push(f.i, al.filter(m => reacts(ab.el, m.u.el)).length * AR.STRIKE * X * 2); break;
+    }
     case "pact": { if (!fo.length || !u || u.hp < u.max * .55) break; for (const x of al) push(x.i, ab.v * E * X * AR.STRIKE * (ab.T / per(x.u)) * (danger(x.u) ? .5 : 1) - u.max * ab.cost); break; }
     case "fate": { const pile = (F.pile || []).filter(id => !isSkill(id)); if (!pile.length) break; const avg = ab.cheap ? Math.min(...pile.map(pwId)) : avgOf(pile); for (const f of fo) { const pw = pwU(f.u) + (f.u.passive === "phoenix" && !f.u.used ? 30 : 0) + f.u.pb.a * 3 + f.u.pb.h; push(f.i, Math.max(0, pw - avg) + (ab.stun ? 6 : 0)); } break; }
     case "trade": { const mine = al.slice().sort((p, q) => p.u.max - q.u.max)[0]; if (!mine) break; const give = ab.weakest || !u ? mine.u : u; for (const f of fo) push(f.i, pwU(f.u) - pwU(give) + (ab.heal ? (f.u.max - f.u.hp) * ab.heal * .6 + f.u.max * ab.heal * .2 : 0) + (ab.stun ? 6 : 0)); break; }
@@ -5517,7 +5541,7 @@ const RULES_PAGES = [
   { t: "Read a card", img: "hold", h: `<p><b>Hold</b> any card, yours or the enemy's, to read its stats, skills and what is affecting it. Let go to close it.</p><p>Skill cards in your hand work the same way, and any enemy card can be attacked.</p>` },
   { t: "Effects and elements", img: "status", h: `<p>Effects show on the card itself: fire, frost, poison, shock, a ward with its remaining points, weakened, exposed, slowed, silenced, attack up, haste, frenzy, and the element statuses below. Hold the card to read what each does.</p><p><b>Element chains.</b> <b>Ice</b> freezes. <b>Water</b> soaks: lightning then hits it ${CH.SOAK_LIGHTNING}×, earth only ${CH.SOAK_EARTH}×, ice flash-freezes it, and fire turns the water to <b>steam</b> (${CH.STEAM_DMG}× damage, and the steamed card misses ${Math.round(CH.STEAM_MISS * 100)}% of its attacks). <b>Dark</b> blinds: a blinded card misses ${Math.round(CH.BLIND_MISS * 100)}% of its attacks, and a light hit on it deals ${CH.LIGHT_VS_BLIND}× once and clears it, but leaves it dazzled, so the next dark hit blinds it twice as long.</p><p><b>Earth</b> shatters a frozen card (${CH.SHATTER}×) and weighs its target down, so its own wind attacks do ${CH.GROUND_WIND}×. <b>Wind</b> charges the air: lightning on a charged card arcs to its neighbours (${CH.ARC}×), and wind strips an earth card's ward, so its next hit takes ${CH.ERODE}×. <b>Lightning</b> on one of your own Mechanical cards overcharges it: +${CH.OVERCHARGE_E} energy next turn.</p><p><b>Your own cards.</b> A fire or light card can thaw your frozen card (light also heals it). Fire and lightning on your own cards deal ${Math.round(CH.FRIENDLY * 100)}% damage. Two older reactions still work through element marks: Wind then Earth (Sandblast) and Fire then Wind (Blaze).</p>` },
   { t: "Winning", img: "core", h: `<p>Any enemy card can be attacked. When the enemy has <b>no cards left in play</b>, their player glows gold: pick one of your cards, then tap the enemy player to hit them directly.</p><p>Cards also grow during a match: striking, using skills, taking hits and winning kills fill a level bar; at level 2 a card is stronger, and at level 3 its skill is enhanced.</p>` },
-  { t: "Online matches", img: "", h: `<p>Ranked and private matches against another player use the <b>live board</b>: cards strike by themselves, each with a target habit (Nearest, Weakest, Strongest, Opposite or Support-first). Tap one of your cards, then an enemy, to lock its target.</p><p>Energy refills over time (max 10). Bringing a creature in costs 2, draw costs 4, and the match lasts 3:00. After one minute every card gains attack every 10 seconds.</p>` },
+  { t: "Online matches", img: "", h: `<p>Ranked, unrated and private matches against another player use this same turn-based board. Each turn lasts <b>${TU.TIMER} seconds</b>: when the time runs out, your turn ends by itself.</p><p>Resign from the menu. A player who leaves, loses connection or stops taking turns loses the match. The server checks every match from the recorded turns.</p>` },
 ];
 function rulesBody() {
   const n = RULES_PAGES.length, p = RULES_PAGES[RUL.p], img = p.img && typeof art2 === "function" ? art2("tut", p.img) : "", last = RUL.p === n - 1;
@@ -5691,7 +5715,7 @@ async function ckFight(auto) {
 /* ----- rewards by mode ----- */
 /* a fight the server did not verify (offline, the tutorial, or a direct connection between two phones): the result is shown, nothing is earned */
 /* how a turn-based fight ended, in words (a fight decided by the round limit otherwise shows only 40 to 40) */
-function ckWhyText() { const w = G && G.why; return w === "rounds" ? "Round limit reached: more health left wins" : w === "health" ? "Round limit reached, health tied: the cards' remaining health decided it" : w === "resigned" ? "You gave up" : w === "missed" ? "Two turns missed in a row" : ""; }
+function ckWhyText() { const w = G && G.why; return w === "rounds" ? "Round limit reached: more health left wins" : w === "health" ? "Round limit reached, health tied: the cards' remaining health decided it" : w === "resigned" ? (G.online ? "You resigned" : "You gave up") : w === "missed" ? "Two turns missed in a row" : w === "left" || w === "timeout" || w === "resigned2" ? (G.whyMsg || "Your opponent left") : ""; }
 function ckResultPlain() {
   const w = G.winner, win = w === ME, draw = w === -1, tut = G.mode && G.mode.tut; (draw && sfx("draw"));
   openSheet(`<div class="res ${win ? "win" : draw ? "draw" : "lose"}"><b class="rtitle">${win ? "VICTORY" : draw ? "DRAW" : "DEFEAT"}</b><small class="rsub">${G.arena ? "Match time " + arClock(G.time) : ckWhyText()}</small>` +
@@ -5717,7 +5741,7 @@ function ckResult() {
   if (win && typeof chestAward === "function") { const ct = chestAward(mode); if (ct) extra = extra ? extra + " · " + ct : ct; }
   if (G.note) extra = G.note + (extra ? " · " + extra : "");
   P.plays = (P.plays || 0) + 1; if (win) P.wins = (P.wins || 0) + 1; histAdd(win, draw); earn(coins, gems); const xp0 = P.xp, lv0 = P.lv, ups = xp ? gainXp(xp) : []; scheduleSave(); chrome(); (draw && sfx("draw"));
-  const opp = mode.kind === "online" && AM && AM.opp ? String(AM.opp) : "", again = opp ? `<button class="btn sm dark" data-me="rep" data-n="${esc(opp)}">Report</button><button class="btn sm dark" data-me="blk" data-n="${esc(opp)}">Block</button>` : mode.kind === "online" || G.online ? "" : (mode.kind === "camp" && win && typeof campNext === "function" && campNext() ? `<button class="btn yellow" data-ck="nextStage">Next stage ▶</button><button class="btn sm dark" data-ck="rematch">Again</button>` : `<button class="btn yellow" data-ck="rematch">${mode.kind === "camp" ? "Again" : "Rematch"}</button>`);
+  const opp = (mode.kind === "online" || G.online) && ((AM && AM.opp) || G.oppName) ? String((AM && AM.opp) || G.oppName) : "", again = opp ? `<button class="btn sm dark" data-me="rep" data-n="${esc(opp)}">Report</button><button class="btn sm dark" data-me="blk" data-n="${esc(opp)}">Block</button>` : mode.kind === "online" || G.online ? "" : (mode.kind === "camp" && win && typeof campNext === "function" && campNext() ? `<button class="btn yellow" data-ck="nextStage">Next stage ▶</button><button class="btn sm dark" data-ck="rematch">Again</button>` : `<button class="btn yellow" data-ck="rematch">${mode.kind === "camp" ? "Again" : "Rematch"}</button>`);
   const chip = (cls, icon, n, lab) => `<div class="rchip ${cls}"><span class="ri">${icon}</span><b data-n="${parseInt(String(n).replace(/\D/g, ""), 10)}">${n}</b><small>${lab}</small></div>`;
   const xpPct = (lv, x) => Math.min(100, Math.round(100 * x / need(lv))), xpBar = xp ? `<div class="rxp"><small id="rxpl">Level ${lv0}</small><div class="bar"><i id="rxpi" style="width:${xpPct(lv0, xp0)}%"></i></div></div>` : "";
   openSheet(`<div class="res ${win ? "win" : draw ? "draw" : "lose"}"><b class="rtitle">${win ? "VICTORY" : draw ? "DRAW" : "DEFEAT"}</b><small class="rsub">${G.arena ? "Match time " + arClock(G.time) : ckWhyText() || "Round " + Math.min(G.turns || G.round, TU.MAXR)}</small>` +
@@ -8751,7 +8775,7 @@ const passText = k => { const P = AR.PS, hp = x => Math.round(x * AR.HPX), pc = 
 /* A solo fight is set up by the server: it picks the seed, the opponent's level and the opponent's deck, and afterwards re-runs the fight from the player's commands.
    Without the server (offline) the fight still plays, but it is not verified and earns nothing. */
 async function arStart(level, mode = { kind: "practice" }) {
-  if (!mode.tut && typeof tnStart === "function") return tnStart(level, mode);   // 2026-11: solo fights are turn based (turnui.js); the tutorial and online matches still use this real-time board
+  if (!mode.tut && typeof tnStart === "function") return tnStart(level, mode);   // every fight is turn based (turnui.js): solo since 2026-11, the tutorial and online matches since 2026-12
   ckInit(); const d = P.cd[P.cdi], err = ckDeckOk(d.cards); if (err) return toast(err); if (!uiOnce("arStart", 1500)) return;
   let sv = null; if (typeof matchStart === "function" && !mode.offline) { toast("Setting up the fight…"); sv = await matchStart(mode, level); if (sv && sv.refused) return toast(sv.err || "The server refused that fight."); }
   if (sv) { level = sv.level; if (mode.kind === "ranked") mode.opp = sv.opp; } else if (!mode.offline && typeof ACC !== "undefined" && ACC && typeof srvOn === "function" && srvOn() && typeof arOfflineAsk === "function") return arOfflineAsk(level, mode);
@@ -8811,6 +8835,7 @@ function arNetPulse() {
 }
 /* the opponent left or dropped: I win */
 function arWin(msg) {
+  if (typeof TN !== "undefined" && TN && TN.net) return tnNetLost(msg, "left");   // a turn-based online match
   if (!AM || AM.A.over || AM.done) return; toast(msg); AM.A.over = true; AM.A.winner = AM.me; AM.A.why = "left";
 }
 /* ----- portraits: the player's chosen card stands in for "you"; the opponent's is its best card ----- */
@@ -9132,7 +9157,7 @@ function arTap(s, i, kind) {
   AM.sel = u && !(sel && sel.s === s && sel.i === i && sel.kind === kind) ? { s, i, kind } : null; AM.sig = "";
 }
 document.addEventListener("click", e => {
-  const el = e.target.closest("[data-ar]"); if (!AM) return;
+  const el = e.target.closest("[data-ar]"); if (!AM || (typeof TN !== "undefined" && TN)) return;   // the turn-based board (turnui.js) handles its own taps
   if (!el) { if (AM.A && !AM.A.over && !AM.intro && e.target.closest && e.target.closest("#arena") && !e.target.closest("button")) { if (AM.mode) AM.mode = null; else AM.sel = null; AM.sig = ""; } return; }   // the empty board puts down whatever is selected
   const a = el.dataset.ar, A = AM.A, d = el.dataset;
   switch (a) {
@@ -9242,6 +9267,7 @@ function arHoldHtml(g) {
 /* ===== TURNUI.JS: the turn-based fight screen (rules: GAME_RULES_v3_TURNS.md, engine: turn.js). Solo fights (story, practice, ranked against the computer). Online matches still use the real-time board for now.
    Layout: opponent on top, you at the bottom. On your turn: tap one of your cards, choose Attack or its skill, tap a target. Attacks and skills resolve when you press End Turn, fastest card first. ===== */
 let TN = null;
+const tnMe = () => (TN && TN.me) || 0;   // my seat in the simulation: 0 in solo fights and for the host, 1 for the guest of an online match. View side 0 (the bottom) is always me; sim side = view ^ tnMe()
 const tnEsc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const tnSleep = ms => new Promise(r => setTimeout(r, uiMotion() ? ms : Math.min(ms, 80)));
 async function tnStart(level, mode = { kind: "practice" }) {
@@ -9262,23 +9288,23 @@ async function tnStart(level, mode = { kind: "practice" }) {
 function tnOrbVars() { const ck = $("#ck"), a = art2("icon", "orb0"), b = art2("icon", "orb1"); if (a && b) { ck.style.setProperty("--orb0", `url(${a})`); ck.style.setProperty("--orb1", `url(${b})`); } }
 const tnIco = (k, cls = "") => (typeof art2 === "function" && art2("icon", k)) ? `<img class="tnico ${cls}" alt="" src="${art2("icon", k)}">` : "";
 async function tnCoin() {
-  const A = TN.A, mine = A.first === 0, root = $("#ck"), d = document.createElement("div"); d.className = "tncoin"; const h = tnIco("coinheads", "face f"), t = tnIco("cointails", "face b");
+  const A = TN.A, mine = A.first === tnMe(), root = $("#ck"), d = document.createElement("div"); d.className = "tncoin"; const h = tnIco("coinheads", "face f"), t = tnIco("cointails", "face b");
   d.innerHTML = `<div class="tcn-in"><div class="tcn-c ${mine ? "heads" : "tails"}">${h || '<span class="face f">YOU</span>'}${t || '<span class="face b">FOE</span>'}</div><b class="tcn-t">Coin flip</b></div>`; root.appendChild(d); sfx("coinFlip");
   await tnSleep(1700); sfx("coinLand"); d.querySelector(".tcn-t").textContent = mine ? "You go first" : "The opponent goes first"; sfx(mine ? "go" : "tap"); await tnSleep(1200); d.remove();
 }
 function tnCardHtml(u, s, i, o = {}) {
   if (!u) return `<div class="tc empty ${o.tgt ? "tgt" : ""}" data-tn="${o.kind}" data-s="${s}" data-i="${i}"><span>${o.kind === "lane" && s === 0 ? "+" : ""}</span></div>`;
-  const A = TN.A, k = BY[u.cid], plan = A.plans.find(p => p.u === u), a = Math.round(arAtk(A, s, u) * TU.ATTACK);
+  const A = TN.A, k = BY[u.cid], plan = A.plans.find(p => p.u === u), a = Math.round(arAtk(A, s ^ tnMe(), u) * TU.ATTACK);
   const st = [u.wait ? "zz" : "", u.frozen > 0 ? "✖" : "", u.shield > 0 ? "🛡" + Math.ceil(u.shield) : "", u.silT > 0 ? "🤫" : "", u.burn ? "🔥" : "", u.poison ? "☠" : "", u.mark ? EL[u.mark.el][1] : ""].filter(Boolean).join(" ");
   return `<div class="tc el-${u.el} r${rarOf(k)} ${o.sel ? "sel" : ""} ${o.tgt ? "tgt" : ""} ${u.hp < u.max * .3 ? "low" : ""}" data-tn="${o.kind}" data-s="${s}" data-i="${i}"><div class="tca"><img alt="" src="${artSrc(k)}"></div><b class="tcn">${tnEsc(kshort(u.name))}</b><span class="tat">${a}</span><span class="thp">${Math.max(0, Math.ceil(u.hp))}</span><i class="tbar"><u style="width:${Math.max(0, 100 * u.hp / u.max)}%"></u></i>${st ? `<em class="tst">${st}</em>` : ""}${plan ? `<em class="tpl">${plan.k === "atk" ? "⚔" : "✦"}</em>` : ""}</div>`;
 }
 function tnSkillHtml(u, i, sel) { const k = SKC[u.sid]; return `<div class="tc skill ${sel ? "sel" : ""}" style="--sk:${skTone(u.sid)}" data-tn="hand" data-s="0" data-i="${i}"><div class="tca">${(typeof ARTTHUMB !== "undefined" && ARTTHUMB[u.sid]) ? `<img alt="" src="${ARTTHUMB[u.sid]}">` : `<span class="skg">${skGlyph(u.sid)}</span>`}</div><b class="tcn">${tnEsc(k.n)}</b></div>`; }
 function tnTargets() {   // which lane cards can be tapped right now
-  if (!TN.act) return { me: [], foe: [] }; const A = TN.A, a = TN.act;
-  if (a.k === "pick") return { me: arLive(A, 0).map(x => x.i).concat([0, 1, 2, 3, 4].filter(i => !A.s[0].lane[i] && a.slotOk)), foe: arLive(A, 1).map(x => x.i) };
-  if (a.k === "atk") return { me: [], foe: tuAtkTargets(A, 0) };
+  if (!TN.act) return { me: [], foe: [] }; const A = TN.A, a = TN.act, M = tnMe(), O = 1 - M;
+  if (a.k === "pick") return { me: arLive(A, M).map(x => x.i).concat([0, 1, 2, 3, 4].filter(i => !A.s[M].lane[i] && a.slotOk)), foe: arLive(A, O).map(x => x.i) };
+  if (a.k === "atk") return { me: [], foe: tuAtkTargets(A, M) };
   const ab = a.ab; if (!ab) return { me: [], foe: [] }; const t = ab.t;
-  return { me: t === "ally" ? arLive(A, 0).map(x => x.i) : t === "slot" ? [0, 1, 2, 3, 4].filter(i => !A.s[0].lane[i]) : a.k === "swap" ? [0, 1, 2, 3, 4] : [], foe: t === "enemy" ? arLive(A, 1).map(x => x.i) : [] };
+  return { me: t === "ally" ? arLive(A, M).map(x => x.i) : t === "slot" ? [0, 1, 2, 3, 4].filter(i => !A.s[M].lane[i]) : a.k === "swap" ? [0, 1, 2, 3, 4] : [], foe: t === "enemy" ? arLive(A, O).map(x => x.i) : [] };
 }
 /* the lost part of a bar stays red for a moment, then drains away */
 function tnTrail(bar, fill, pct) {
@@ -9300,7 +9326,7 @@ const TN_STATUS = ["burn", "freeze", "poison", "shock", "regen", "ward", "soak",
 /* queued plays glow yellow, cards that cannot act this turn are greyed, and every status shows on the card itself (fire, frost, green bubbles, static, rising plus signs) */
 function tnMarks(el, u, s, mineTurn, planned) {
   const A = TN.A; let spent = false;
-  if (u && s === 0 && mineTurn) { const S = A.s[0], first = A.round === 1 && A.cur === A.first && TU.FIRST_NOATK, canA = !first && tuCanAct(u, true) && S.energy >= tuAtkCost(u), canS = !!ABIL[u.active] && u.silT <= 0 && tuCanAct(u, false) && S.energy >= tuSkillCost(u); spent = !planned && !canA && !canS; }
+  if (u && s === 0 && mineTurn) { const S = A.s[tnMe()], first = A.round === 1 && A.cur === A.first && TU.FIRST_NOATK, canA = !first && tuCanAct(u, true) && S.energy >= tuAtkCost(u), canS = !!ABIL[u.active] && u.silT <= 0 && tuCanAct(u, false) && S.energy >= tuSkillCost(u); spent = !planned && !canA && !canS; }
   el.classList.toggle("queued", !!(u && planned)); el.classList.toggle("spent", spent);
   const on = u ? { burn: !!u.burn, freeze: u.frozen > 0 && u.fk !== "shock", shock: u.frozen > 0 && u.fk === "shock", poison: !!u.poison, soak: u.soakT > 0, blind: u.blindT > 0, steam: u.steamT > 0, erode: u.erodeT > 0, ground: u.groundT > 0, charge: u.chargeT > 0, regen: !!u.reg, silence: u.silT > 0, ward: u.shield > 0, weaken: u.wkT > 0, expose: u.vulnT > 0, slow: u.slowT > 0, atkup: u.tmpT > 0 && u.tmp > 0, haste: !!(u.extraNext || u.extra), frenzy: u.fz > 0, noheal: !!u.nh } : {};
   const chips = u && u.wait ? [["💤", "waits"]] : []; if (u && u.soakT > 0) chips.push(["💧", "soaked"]); if (u && u.blindT > 0) chips.push(["🌑", "blinded"]); if (u && u.steamT > 0) chips.push(["☁", "steam"]); if (u && u.erodeT > 0) chips.push(["🌬", "scoured"]); if (u && u.groundT > 0) chips.push(["⛰", "weighed down"]); if (u && u.chargeT > 0) chips.push(["⚡", "charged"]); if (u && u.oc) chips.push(["🔋", "overcharged"]); if (u && u.dazzleT > 0) chips.push(["✨", "dazzled"]);
@@ -9313,10 +9339,10 @@ function tnMarks(el, u, s, mineTurn, planned) {
 }
 function tnRender() {
   const A = TN.A; if (!document.getElementById("arena")) { arBuild(); $("#ck").classList.add("tnmode"); tnOrbVars(); }
-  const mineTurn = A.cur === 0 && !A.over && !TN.busy, tg = tnTargets(), sel = TN.sel, now = performance.now();
+  const M = tnMe(), mineTurn = A.cur === M && !A.over && !TN.busy, tg = tnTargets(), sel = TN.sel, now = performance.now();
   AM.sel = sel ? { s: 0, i: sel.i, kind: sel.kind === "hand" ? "bench" : "lane" } : null; AM.mode = null; AM.drag = null; $("#ck").classList.toggle("tnpick", !!sel);
   for (let s = 0; s < 2; s++) {
-    const S = A.s[s]; const c = $("#core" + s), pc = Math.max(0, 100 * S.core / AM.maxCore[s]); c.querySelector(".hbar i").style.width = pc + "%"; tnTrail(c.querySelector(".hbar"), c.querySelector(".hbar i"), pc); c.classList.toggle("active", !A.over && A.cur === s); c.querySelector("em").textContent = Math.max(0, Math.ceil(S.core)); c.classList.toggle("low", pc < 30);
+    const S = A.s[s ^ M]; const c = $("#core" + s), pc = Math.max(0, 100 * S.core / AM.maxCore[s ^ M]); c.querySelector(".hbar i").style.width = pc + "%"; tnTrail(c.querySelector(".hbar"), c.querySelector(".hbar i"), pc); c.classList.toggle("active", !A.over && A.cur === (s ^ M)); c.querySelector("em").textContent = Math.max(0, Math.ceil(S.core)); c.classList.toggle("low", pc < 30);
     const en = S.energy, pe0 = TN.pe && TN.pe[s] != null ? TN.pe[s] : en; document.querySelectorAll("#mana" + s + " .mcry i").forEach((p, k) => { const f = Math.max(0, Math.min(1, en - k)); p.firstChild.style.height = f * 100 + "%"; p.firstChild.style.setProperty("--f", f * 100 + "%"); p.classList.toggle("full", en >= k + 1); const was = pe0 >= k + 1, now = en >= k + 1; if (now && !was) { p.classList.remove("spend"); void p.offsetWidth; p.classList.add("gain"); } if (!now && was) { p.classList.remove("gain"); void p.offsetWidth; p.classList.add("spend"); } });
     if (s === 0 && TN.pe) { if (en > pe0 + .9) sfx(en >= pe0 + 3 ? "orbFull" : "orbGain"); else if (en < pe0 - .9) sfx("orbSpend"); } (TN.pe = TN.pe || [])[s] = en;
     $(s === 0 ? "#arenum" : "#arfoeen").textContent = s === 0 ? (Math.floor(en * 10) / 10) : "?";
@@ -9328,11 +9354,11 @@ function tnRender() {
     for (let i = 0; i < 3; i++) arSlotUpd(arSlotEl(s, i, "bench"), S.bench[i], s, "bench", now);
     const pn = S.pile ? S.pile.length : 0, pe = $("#arpile" + s); if (pe && pe.textContent !== String(pn)) pe.textContent = pn;
   }
-  const db = $("#ardraw"); if (db) { const can = mineTurn && A.s[0].pile && A.s[0].pile.length && A.s[0].bench.some(b => !b) && A.s[0].energy >= AR.DRAW_E; db.classList.toggle("ready", !!can); db.classList.toggle("off", !can); }
+  const db = $("#ardraw"); if (db) { const can = mineTurn && A.s[M].pile && A.s[M].pile.length && A.s[M].bench.some(b => !b) && A.s[M].energy >= AR.DRAW_E; db.classList.toggle("ready", !!can); db.classList.toggle("off", !can); }
   const clk = $("#arclock"); if (clk) { clk.textContent = "Round " + Math.min(A.round, TU.MAXR); clk.classList.remove("late"); }
-  const sg = $("#arsurge"); if (sg) sg.textContent = A.over ? "" : (A.round >= TU.SURGE_AT ? "SURGE · " : "") + (A.cur === 0 ? "your turn" : "opponent's turn") + (TN.timerTxt && A.cur === 0 && !TN.busy ? " · " + TN.timerTxt : "");
+  const sg = $("#arsurge"); if (sg) sg.textContent = A.over ? "" : (A.round >= TU.SURGE_AT ? "SURGE · " : "") + (A.cur === M ? "your turn" : "opponent's turn") + (TN.timerTxt && A.cur === M && !TN.busy ? " · " + TN.timerTxt : "");
   const mg = $("#armsg"); if (mg) mg.textContent = TN.msg || (mineTurn ? TN.hint || "" : "");
-  { const c1 = $("#core1"), open = c1 && mineTurn && !arLive(A, 1).length && tuAtkTargets(A, 0).includes(-1); if (c1) { c1.classList.toggle("coretgt", !!open); if (open) { c1.dataset.ar = "slot"; c1.dataset.kind = "core"; c1.dataset.s = "1"; c1.dataset.i = "-1"; } else { delete c1.dataset.ar; delete c1.dataset.kind; delete c1.dataset.s; delete c1.dataset.i; } } }
+  { const c1 = $("#core1"), open = c1 && mineTurn && !arLive(A, 1 - M).length && tuAtkTargets(A, M).includes(-1); if (c1) { c1.classList.toggle("coretgt", !!open); if (open) { c1.dataset.ar = "slot"; c1.dataset.kind = "core"; c1.dataset.s = "1"; c1.dataset.i = "-1"; } else { delete c1.dataset.ar; delete c1.dataset.kind; delete c1.dataset.s; delete c1.dataset.i; } } }
   if (!A.snaps && A.ev.length) arEvents(performance.now());   // planning effects (a card entering, a draw, a skill card) play once the slots show the card; a resolved turn is replayed play by play instead
   tnLogBtn(); if (TN.logOpen) tnLogDraw();
   const pnl = $("#arpanel"); if (pnl) pnl.innerHTML = `<button class="btn yellow tnend" data-tn="end" ${mineTurn ? "" : "disabled"}>${mineTurn ? "End turn" : "…"}</button>`;
@@ -9342,7 +9368,7 @@ const TN_HOLD = 3000, TN_MOVE = 10;
 function tnLogBtn() { const b = $("#arlogb"), r = document.querySelector("#ck .a2r"); if (b && r && b.parentNode !== r) { r.appendChild(b); b.classList.toggle("yellow", !!TN.logOpen); b.classList.toggle("dark", !TN.logOpen); } }
 function tnLogDraw() {
   const A = TN.A, el = $("#arlog"); if (!el) return; const L = A.log.filter(e => e.k !== "turn" || true), sig = L.length; if (TN.logSig === sig) return; TN.logSig = sig; let last = -1, h = "";
-  for (const e of L.slice(-60).reverse()) h += `<div class="lg ${e.s == null ? "" : e.s === 0 ? "me" : "foe"} k-${e.k}"><span class="lt">R${e.tk}</span><span class="li">${LOG_ICON[e.k] || "·"}</span><span class="lx">${esc(e.t)}</span></div>`;
+  for (const e of L.slice(-60).reverse()) h += `<div class="lg ${e.s == null ? "" : e.s === tnMe() ? "me" : "foe"} k-${e.k}"><span class="lt">R${e.tk}</span><span class="li">${LOG_ICON[e.k] || "·"}</span><span class="lx">${esc(e.t)}</span></div>`;
   el.innerHTML = h || '<p class="note" style="text-align:center">Nothing has happened yet.</p>';
 }
 function tnLogToggle() { TN.logOpen = !TN.logOpen; $("#arlog").hidden = !TN.logOpen; TN.logSig = -1; tnLogBtn(); if (TN.logOpen) tnLogDraw(); }
@@ -9371,14 +9397,14 @@ function tnInfoShow(u, skill) {   // hold a card: its stats and skills in a tran
 }
 function tnInfoHide() { document.querySelectorAll("#ck .tninfo").forEach(e => e.remove()); }
 function tnCancelPick() { TN.sel = null; TN.act = null; tnMenuClose(); tnHint(""); tnRender(); }
-const tnMine = () => { const A = TN.A; return A.cur === 0 && !A.over && !TN.busy; };
+const tnMine = () => { const A = TN.A; return A.cur === tnMe() && !A.over && !TN.busy; };
 /* the confirm panel for "this card of mine, on that card": used by a tap on a target and by dragging a card onto one */
 function tnTargetMenu(act, s, i) {
-  const A = TN.A, S = A.s[0], src = S.lane[act.i], tu = A.s[s].lane[i]; if (!src) return tnCancelPick();
-  const thaw = s === 0 && !!tu && tu !== src && tuThawOk(A, 0, src, i);
-  const ab = ABIL[src.active], items = [], atkOk = s === 1 && (tu || i === -1) && tuAtkTargets(A, 0).includes(i), first = A.round === 1 && A.cur === A.first && TU.FIRST_NOATK;
-  if (atkOk) items.push({ ic: "atk", label: "Attack", cost: tuAtkCost(src), sub: "Deal " + Math.round(arAtk(A, 0, src) * TU.ATTACK) + " damage to " + (tu ? tu.name : i === -1 ? "the enemy player" : "the target") + ".", btn: "Attack", off: first || S.energy < tuAtkCost(src) || !tuCanAct(src, true), fn: () => tnDo("atk", act.i, i) });
-  if (thaw) items.push({ ic: "atk", label: src.el === "lightning" ? "Overcharge" : "Thaw", cost: tuAtkCost(src), sub: src.el === "lightning" ? "Zap " + tu.name + " for " + Math.round(arAtk(A, 0, src) * TU.ATTACK * CH.FRIENDLY) + " damage (reduced). It overcharges, and you start your next turn with " + CH.OVERCHARGE_E + " more energy." : src.el === "light" ? "Light melts " + tu.name + "'s ice gently: no damage, and it heals " + Math.round(tu.max * CH.LIGHT_THAW_HEAL) + "." : "Hit " + tu.name + " with fire for " + Math.round(arAtk(A, 0, src) * TU.ATTACK * CH.FRIENDLY) + " damage (reduced) to melt its ice, so it can attack again.", btn: src.el === "lightning" ? "Zap" : "Thaw", off: first || S.energy < tuAtkCost(src) || !tuCanAct(src, true), fn: () => tnDo("atk", act.i, 10 + i) });
+  const A = TN.A, M = tnMe(), S = A.s[M], src = S.lane[act.i], tu = A.s[s ^ M].lane[i]; if (!src) return tnCancelPick();
+  const thaw = s === 0 && !!tu && tu !== src && tuThawOk(A, M, src, i);
+  const ab = ABIL[src.active], items = [], atkOk = s === 1 && (tu || i === -1) && tuAtkTargets(A, M).includes(i), first = A.round === 1 && A.cur === A.first && TU.FIRST_NOATK;
+  if (atkOk) items.push({ ic: "atk", label: "Attack", cost: tuAtkCost(src), sub: "Deal " + Math.round(arAtk(A, M, src) * TU.ATTACK) + " damage to " + (tu ? tu.name : i === -1 ? "the enemy player" : "the target") + ".", btn: "Attack", off: first || S.energy < tuAtkCost(src) || !tuCanAct(src, true), fn: () => tnDo("atk", act.i, i) });
+  if (thaw) items.push({ ic: "atk", label: src.el === "lightning" ? "Overcharge" : "Thaw", cost: tuAtkCost(src), sub: src.el === "lightning" ? "Zap " + tu.name + " for " + Math.round(arAtk(A, M, src) * TU.ATTACK * CH.FRIENDLY) + " damage (reduced). It overcharges, and you start your next turn with " + CH.OVERCHARGE_E + " more energy." : src.el === "light" ? "Light melts " + tu.name + "'s ice gently: no damage, and it heals " + Math.round(tu.max * CH.LIGHT_THAW_HEAL) + "." : "Hit " + tu.name + " with fire for " + Math.round(arAtk(A, M, src) * TU.ATTACK * CH.FRIENDLY) + " damage (reduced) to melt its ice, so it can attack again.", btn: src.el === "lightning" ? "Zap" : "Thaw", off: first || S.energy < tuAtkCost(src) || !tuCanAct(src, true), fn: () => tnDo("atk", act.i, 10 + i) });
   if (thaw && ab && ab.k === "dmg" && (ab.el === "fire" || ab.el === "light" || ab.el === "lightning") && src.silT <= 0) items.push({ ic: "skill", label: actName(src) + (ab.el === "lightning" ? " (overcharge)" : " (thaw)"), cost: tuSkillCost(src), sub: ab.el === "lightning" ? "The lightning skill on your own Mechanical card: reduced damage, and it overcharges." : ab.el === "light" ? "The light skill on your own frozen card: no damage, its ice melts and it heals." : "The fire skill on your own frozen card: reduced damage, and its ice melts.", btn: "Thaw", off: S.energy < tuSkillCost(src) || !tuCanAct(src, false), fn: () => tnDo("skill", act.i, 10 + i) });
   if (ab && src.silT <= 0) { const t = ab.t, okT = (t === "enemy" && s === 1 && tu) || (t === "ally" && s === 0 && tu) || (t === "none") || (t === "slot" && s === 0 && !tu);
     if (okT) items.push({ ic: "skill", label: actName(src), cost: tuSkillCost(src), sub: abilText(ab), off: S.energy < tuSkillCost(src) || !tuCanAct(src, false), fn: () => tnDo("skill", act.i, t === "none" ? null : i) }); }
@@ -9388,15 +9414,15 @@ function tnTargetMenu(act, s, i) {
 }
 /* a tap on a card slot (view side s: 0 = mine, 1 = the opponent's) */
 function tnTap(kind, s, i) {
-  const A = TN.A; if (!tnMine()) return; const S = A.s[0], act = TN.act;
+  const A = TN.A; if (!tnMine()) return; const M = tnMe(), S = A.s[M], act = TN.act;
   const again = () => { tnCancelPick(); if (kind === "hand" || (kind === "lane" && s === 0)) tnTap(kind, s, i); };   // tapping another card of mine ends the old interaction and starts a new one
   if (act && act.k === "swap") { if (kind === "lane" && s === 0) return tnDo("swap", null, null, act.b, i); return again(); }
-  if (act && act.k === "card") { if (kind === "lane") { const t = act.ab.t; if ((t === "ally" && s === 0 && S.lane[i]) || (t === "enemy" && s === 1 && A.s[1].lane[i]) || (t === "slot" && s === 0 && !S.lane[i])) return tnDo("play", null, i, act.b); } return again(); }
+  if (act && act.k === "card") { if (kind === "lane") { const t = act.ab.t; if ((t === "ally" && s === 0 && S.lane[i]) || (t === "enemy" && s === 1 && A.s[1 - M].lane[i]) || (t === "slot" && s === 0 && !S.lane[i])) return tnDo("play", null, i, act.b); } return again(); }
   if (kind === "core" && !(act && act.k === "pick")) { toast("Pick one of your cards first, then tap the enemy player."); return; }
   if (act && act.k === "pick") {   // I picked one of my cards; this tap is its target
     if (kind === "core") return tnTargetMenu(act, 1, -1);
     if (kind !== "lane") return again(); if (!S.lane[act.i]) return tnCancelPick();
-    if (s === 0 && i !== act.i && !act.ally && !tuThawOk(A, 0, S.lane[act.i], i)) return again();   // another card of mine: switch to it (drag a card onto an ally to use its skill on it)
+    if (s === 0 && i !== act.i && !act.ally && !tuThawOk(A, M, S.lane[act.i], i)) return again();   // another card of mine: switch to it (drag a card onto an ally to use its skill on it)
     return tnTargetMenu(act, s, i);
   }
   // nothing picked yet
@@ -9413,7 +9439,7 @@ function tnTap(kind, s, i) {
 }
 /* drag from the hand to a card (or lane), or from the draw pile to the hand */
 function tnDragStart(p) {
-  const A = TN.A, S = A.s[0], ghost = p.el.cloneNode(true); ghost.removeAttribute("data-ar"); ghost.classList.remove("sel", "tgt"); const r = p.el.getBoundingClientRect();
+  const A = TN.A, S = A.s[tnMe()], ghost = p.el.cloneNode(true); ghost.removeAttribute("data-ar"); ghost.classList.remove("sel", "tgt"); const r = p.el.getBoundingClientRect();
   ghost.querySelectorAll(".stfx, .tnchips").forEach(x => x.remove()); ghost.style.cssText = `position:fixed;left:0;top:0;width:${r.width}px;height:${r.height}px;margin:0;z-index:60;pointer-events:none;opacity:.94;will-change:transform;contain:layout paint;transform:translate3d(${r.left}px,${r.top}px,0) scale(1.1);box-shadow:0 6px 12px #0008`; document.body.appendChild(ghost); p.ghost = ghost; p.dx = r.width / 2; p.dy = r.height / 2; p.gx = r.left; p.gy = r.top; document.getElementById("ck").classList.add("tndrag"); p.el.style.opacity = ".35";
   if (p.kind === "pile") { TN.act = null; tnHint("Drop it on your hand to draw"); return; }
   if (p.kind === "lane") { const src = S.lane[p.i]; TN.sel = { kind: "lane", i: p.i }; TN.act = { k: "pick", i: p.i, ally: true, slotOk: ABIL[src.active] && ABIL[src.active].t === "slot" }; tnHint("Drop it on a card: an enemy to attack, or any card for its skill"); tnRender(); p.el = arSlotEl(0, p.i, "lane"); if (p.el) p.el.style.opacity = ".4"; return; }
@@ -9421,7 +9447,7 @@ function tnDragStart(p) {
   TN.sel = { kind: "hand", i: p.i }; tnRender(); p.el = arSlotEl(0, p.i, "bench"); if (p.el) p.el.style.opacity = ".35";
 }
 function tnDragEnd(p, x, y) {
-  if (p.ghost) p.ghost.remove(); document.getElementById("ck").classList.remove("tndrag"); if (p.el) p.el.style.opacity = ""; const under = document.elementFromPoint(x, y), sl = under && under.closest && under.closest('#ck [data-ar="slot"]'), A = TN.A, S = A.s[0];
+  if (p.ghost) p.ghost.remove(); document.getElementById("ck").classList.remove("tndrag"); if (p.el) p.el.style.opacity = ""; const under = document.elementFromPoint(x, y), sl = under && under.closest && under.closest('#ck [data-ar="slot"]'), A = TN.A, S = A.s[tnMe()];
   const kind = sl ? sl.dataset.kind : "", s = sl ? +sl.dataset.s : -1, i = sl ? +sl.dataset.i : -1; TN.sel = null; TN.act = null; tnHint("");
   if (!tnMine()) return tnRender();
   if (p.kind === "lane") {   // one of my cards dropped on a card: the confirm panel for attack or skill on it
@@ -9430,7 +9456,7 @@ function tnDragEnd(p, x, y) {
   if (p.kind === "pile") { const inHand = under && under.closest && (under.closest("#arb0") || under.closest(".a2zone.me")); if (inHand) { if (!tnDo("draw")) tnRender(); } else tnRender(); return; }
   const h = S.bench[p.i]; if (!h) return tnRender();
   if (!h.skill) { if (kind === "lane" && s === 0) { if (!tnDo("swap", null, null, p.i, i)) tnRender(); } else tnRender(); return; }
-  const ab = p.skill, tu = sl && kind === "lane" ? A.s[s].lane[i] : null;
+  const ab = p.skill, tu = sl && kind === "lane" ? A.s[s ^ tnMe()].lane[i] : null;
   if (ab.t === "none") { if (under && under.closest && under.closest("#ck") && !under.closest(".tnmenu")) { if (!tnDo("play", null, null, p.i)) tnRender(); } else tnRender(); return; }
   const ok = kind === "lane" && ((ab.t === "ally" && s === 0 && tu) || (ab.t === "enemy" && s === 1 && tu) || (ab.t === "slot" && s === 0 && !tu));
   if (ok) { if (!tnDo("play", null, i, p.i)) tnRender(); } else { toast("Drop it on a valid target."); tnRender(); }
@@ -9442,12 +9468,12 @@ function tnPtrDown(e) {
   if (document.querySelector("#ck .tnmenu")) { tnMenuClose(); }
   const p = TN.ptr = { id: e.pointerId, x0: e.clientX, y0: e.clientY, el: sl || pile, kind: pile ? "pile" : sl.dataset.kind, s: sl ? +sl.dataset.s : 0, i: sl ? +sl.dataset.i : 0, dragging: false, long: false };
   const A = TN.A; let u = null, skill = false;
-  if (sl) { if (p.kind === "lane") u = A.s[p.s].lane[p.i]; else if (p.s === 0) { u = A.s[0].bench[p.i]; skill = !!(u && u.skill); } }
+  if (sl) { if (p.kind === "lane") u = A.s[p.s ^ tnMe()].lane[p.i]; else if (p.s === 0) { u = A.s[tnMe()].bench[p.i]; skill = !!(u && u.skill); } }
   p.timer = setTimeout(() => { if (TN && TN.ptr === p && !p.dragging && u) { p.long = true; tnInfoShow(u, skill); try { navigator.vibrate && navigator.vibrate(15); } catch (_) {} } }, TN_HOLD);
 }
 function tnPtrMove(e) {
   const p = TN && TN.ptr; if (!p || e.pointerId !== p.id) return; const d = Math.hypot(e.clientX - p.x0, e.clientY - p.y0);
-  if (!p.dragging && d > TN_MOVE) { clearTimeout(p.timer); if (p.long) return; const mine = tnMine(); if (mine && ((p.kind === "bench" && p.s === 0 && TN.A.s[0].bench[p.i]) || (p.kind === "pile") || (p.kind === "lane" && p.s === 0 && TN.A.s[0].lane[p.i] && !TN.A.plans.some(q => q.u === TN.A.s[0].lane[p.i])))) { p.dragging = true; tnDragStart(p); } else p.cancel = true; }
+  if (!p.dragging && d > TN_MOVE) { clearTimeout(p.timer); if (p.long) return; const mine = tnMine(); if (mine && ((p.kind === "bench" && p.s === 0 && TN.A.s[tnMe()].bench[p.i]) || (p.kind === "pile") || (p.kind === "lane" && p.s === 0 && TN.A.s[tnMe()].lane[p.i] && !TN.A.plans.some(q => q.u === TN.A.s[tnMe()].lane[p.i])))) { p.dragging = true; tnDragStart(p); } else p.cancel = true; }
   if (p.dragging && p.ghost) { p.gx = e.clientX - p.dx; p.gy = e.clientY - p.dy; if (!p.raf) p.raf = requestAnimationFrame(() => { p.raf = 0; if (p.ghost) p.ghost.style.transform = `translate3d(${p.gx}px,${p.gy}px,0) scale(1.1)`; }); }
 }
 function tnPtrUp(e) {
@@ -9463,7 +9489,7 @@ document.addEventListener("pointerdown", tnPtrDown); document.addEventListener("
 document.addEventListener("contextmenu", e => { if (TN && e.target.closest && e.target.closest("#ck .slot")) e.preventDefault(); });
 /* run a command for me: record it for the server, show the engine's refusal if there is one */
 function tnDo(k, i, t, b, l) {
-  const c = tuMk(k, i, t, b, l), r = tuCmd(TN.A, 0, c); if (!r.ok) { toast(r.err || "Not possible."); return false; } if (TN.tut) TN.tut.cmds[k] = (TN.tut.cmds[k] || 0) + 1; TN.rec.push([k, i == null ? null : i, t == null ? null : t, b == null ? null : b, l == null ? null : l]); TN.sel = null; TN.act = null; tnHint(""); tnMenuClose(); sfx("tap"); tnRender(); if (TN.tut && typeof tutTick === "function") tutTick(); return true;
+  const c = tuMk(k, i, t, b, l), r = tuCmd(TN.A, tnMe(), c); if (!r.ok) { toast(r.err || "Not possible."); return false; } if (TN.net) tnNetSend([k, i == null ? null : i, t == null ? null : t, b == null ? null : b, l == null ? null : l]); if (TN.tut) TN.tut.cmds[k] = (TN.tut.cmds[k] || 0) + 1; TN.rec.push([k, i == null ? null : i, t == null ? null : t, b == null ? null : b, l == null ? null : l]); TN.sel = null; TN.act = null; tnHint(""); tnMenuClose(); sfx("tap"); tnRender(); if (TN.tut && typeof tutTick === "function") tutTick(); return true;
 }
 async function tnClick(e) {
   if (!TN) return; const ab0 = e.target.closest && e.target.closest("[data-ar]"); if (ab0 && ab0.dataset.ar === "log") return tnLogToggle(); if (ab0 && ab0.dataset.ar === "draw") return tnClickK("draw"); if (ab0 && ab0.dataset.ar === "menu") return tnClickK("menu");
@@ -9471,8 +9497,8 @@ async function tnClick(e) {
 }
 async function tnClickK(k) {
   const A = TN.A;
-  if (k === "menu") return openSheet(`<h2 class="fat">PAUSED</h2><div class="row c" style="margin-top:10px"><button class="btn red" data-tn="leave">Give up</button><button class="btn yellow" data-act="closeModal">Resume</button></div>`);
-  if (k === "leave") { if (TN.fin) return; closeModal(); TN.busy = true; TN.left = true; A.over = true; A.winner = 1; A.why = "resigned"; return tnFinish(); }
+  if (k === "menu") return openSheet(`<h2 class="fat">${TN.net ? "MATCH MENU" : "PAUSED"}</h2>${TN.net ? `<p class="note" style="text-align:center">The match keeps going while this is open.</p>` : ""}<div class="row c" style="margin-top:10px"><button class="btn red" data-tn="leave">${TN.net ? "Resign" : "Give up"}</button><button class="btn yellow" data-act="closeModal">Resume</button></div>`);
+  if (k === "leave") { if (TN.fin) return; closeModal(); TN.busy = true; TN.left = true; if (TN.net) { try { TN.net.send({ k: "resign" }); } catch (_) {} } A.over = true; A.winner = 1 - tnMe(); A.why = "resigned"; return tnFinish(); }
   if (!tnMine()) return;
   if (k === "draw") return tnDo("draw");
   if (k === "end") { tnMenuClose(); return tnEndTurn(); }
@@ -9509,23 +9535,23 @@ async function tnShowLog() {   // the engine's log since the last call, one line
 async function tnBeginTurn() {
   if (!TN || TN.fin) return; if (TN.A.round === 1 && !TN.goDone) { TN.goDone = 1; sfx("go"); }
   const A = TN.A; TN.busy = true; tnRender(); if (A.over) return tnFinish(); TN.logAt = A.log.length;
-  if (A.cur === 0) { tnBanner(A.round === 1 ? "Round 1" : "Round " + A.round, "Your turn"); sfx("turn"); await tnSleep(700); if (!TN || TN.fin) return; TN.busy = false; TN.t0 = Date.now(); tnTimerStart(); tnRender(); if (TN.tut && typeof tutTick === "function") tutTick(); }
-  else { tnBanner("Opponent's turn"); sfx("foeTurn"); await tnSleep(700); if (!TN || TN.fin) return; await tnAiTurn(); }
+  if (A.cur === tnMe()) { tnBanner(A.round === 1 ? "Round 1" : "Round " + A.round, "Your turn"); sfx("turn"); await tnSleep(700); if (!TN || TN.fin) return; TN.busy = false; TN.t0 = Date.now(); tnTimerStart(); tnRender(); if (TN.tut && typeof tutTick === "function") tutTick(); }
+  else { tnBanner("Opponent's turn"); sfx("foeTurn"); await tnSleep(700); if (!TN || TN.fin) return; if (TN.net) { TN.net.ready = true; TN.net.turnT0 = Date.now(); tnRender(); return tnNetPump(); } await tnAiTurn(); }
 }
-function tnTimerStart() { clearInterval(TN.tid); TN.tid = setInterval(() => { if (!TN || !TN.A || TN.A.cur !== 0 || TN.busy) return; const left = Math.max(0, TU.TIMER_LONG - Math.floor((Date.now() - TN.t0) / 1000)); TN.timerTxt = Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0"); const sg = $("#arsurge"); if (sg) sg.textContent = (TN.A.round >= TU.SURGE_AT ? "SURGE · " : "") + "your turn · " + TN.timerTxt; if (left <= 0) tnEndTurn(); }, 500); }
+function tnTimerStart() { clearInterval(TN.tid); TN.tid = setInterval(() => { if (!TN || !TN.A || TN.A.cur !== tnMe() || TN.busy) return; const left = Math.max(0, (TN.net ? TU.TIMER : TU.TIMER_LONG) - Math.floor((Date.now() - TN.t0) / 1000)); TN.timerTxt = Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0"); const sg = $("#arsurge"); if (sg) sg.textContent = (TN.A.round >= TU.SURGE_AT ? "SURGE · " : "") + "your turn · " + TN.timerTxt; if (left <= 0) tnEndTurn(); }, 500); }
 async function tnEndTurn() {
-  const A = TN.A; if (!(A.cur === 0 && !A.over) || TN.busy) return; TN.busy = true; TN.sel = null; TN.act = null; clearInterval(TN.tid); TN.logAt = A.log.length;
+  const A = TN.A; if (!(A.cur === tnMe() && !A.over) || TN.busy) return; TN.busy = true; TN.sel = null; TN.act = null; clearInterval(TN.tid); TN.logAt = A.log.length;
   if (TN.tut) { TN.tut.cmds.end = 1; if (typeof tutTick === "function") tutTick(); }
-  TN.rec.push(["end", null, null, null, null]); tuEnd(A); tnHold(); tnRender(); await tnShowLog(); if (!TN || TN.fin) return; if (A.over) return tnFinish(); await tnBeginTurn();
+  TN.rec.push(["end", null, null, null, null]); tuEnd(A); if (TN.net) tnNetSend(["end", null, null, null, null], arHash(A)); tnHold(); tnRender(); await tnShowLog(); if (!TN || TN.fin) return; if (A.over) return tnFinish(); await tnBeginTurn();
 }
 /* what the computer is about to do, in words and (for a skill card) as the card itself, held long enough to read */
 function tnAiDescribe(c) {
-  const A = TN.A, S = A.s[1], me = A.s[0], nm = (side, k) => k === -1 ? "your player" : (A.s[side].lane[k] ? A.s[side].lane[k].name : "an empty lane"); let o = null;
-  if (c.k === "atk") o = { t: "Attack", h: `${S.lane[c.i] ? S.lane[c.i].name : "A card"} attacks ${nm(0, c.t)}` };
-  else if (c.k === "skill") { const u = S.lane[c.i], ab = u && ABIL[u.active]; o = { t: "Skill", h: `${u ? u.name : "A card"} uses ${u ? actName(u) : "its skill"}`, p: ab ? abilText(ab) : "", tg: c.t != null ? (ab && ab.t === "ally" ? nm(1, c.t) : nm(0, c.t)) : "" }; }
+  const A = TN.A, M = tnMe(), O = 1 - M, S = A.s[O], nm = (side, k) => k === -1 ? "your player" : (A.s[side].lane[k] ? A.s[side].lane[k].name : "an empty lane"); let o = null;
+  if (c.k === "atk") o = { t: "Attack", h: `${S.lane[c.i] ? S.lane[c.i].name : "A card"} attacks ${c.t >= 10 && c.t < 20 ? (S.lane[c.t - 10] ? S.lane[c.t - 10].name + " (its own card)" : "its own card") : nm(M, c.t)}` };
+  else if (c.k === "skill") { const u = S.lane[c.i], ab = u && ABIL[u.active]; o = { t: "Skill", h: `${u ? u.name : "A card"} uses ${u ? actName(u) : "its skill"}`, p: ab ? abilText(ab) : "", tg: c.t != null ? (ab && ab.t === "ally" ? nm(O, c.t) : nm(M, c.t)) : "" }; }
   else if (c.k === "swap") { const b = S.bench[c.b]; o = { t: "Swap", h: `${b ? b.name : "A card"} enters the lane` }; }
   else if (c.k === "draw") o = { t: "Draw", h: "The opponent draws a card" };
-  else if (c.k === "play") { const b = S.bench[c.b], k = b && b.skill ? SKC[b.sid] : null, ab = k ? ABIL[k.ab] : null; o = { t: "Skill card", h: k ? k.n : "A skill card", p: k ? skText(b.sid) : "", tg: c.t != null && ab ? (ab.t === "ally" ? nm(1, c.t) : nm(0, c.t)) : "", card: true }; }
+  else if (c.k === "play") { const b = S.bench[c.b], k = b && b.skill ? SKC[b.sid] : null, ab = k ? ABIL[k.ab] : null; o = { t: "Skill card", h: k ? k.n : "A skill card", p: k ? skText(b.sid) : "", tg: c.t != null && ab ? (ab.t === "ally" || ab.t === "slot" ? nm(O, c.t) : nm(M, c.t)) : "", card: true }; }
   return o;
 }
 function tnAnnounce(o, ms) {
@@ -9542,11 +9568,12 @@ async function tnAiTurn() {
   if (!TN || TN.fin) return; await tnShowLog(); if (!TN || TN.fin) return; if (A.over) return tnFinish(); await tnBeginTurn();
 }
 async function tnFinish() {
-  if (!TN || TN.fin) return; TN.fin = 1; if (TN.tut && typeof tutEnd === "function") tutEnd(); const A = TN.A; clearInterval(TN.tid); if (typeof arenaStop === "function") arenaStop(1.2); TN.busy = true; tnRender(); const w = A.winner; tnBanner(w === -1 ? "DRAW" : w === 0 ? "VICTORY" : "DEFEAT", ""); if (typeof bgStop === "function") bgStop(); if (w === -1) sfx("tap"); else if (typeof jingle === "function") jingle(w === 0 ? "victory" : "defeat"); else sfx(w === 0 ? "victory" : "defeat"); if (w === 0 && typeof fxConfetti === "function") fxConfetti(); await tnSleep(1900); if (!TN) return;
+  if (!TN || TN.fin) return; TN.fin = 1; if (TN.tut && typeof tutEnd === "function") tutEnd(); const A = TN.A; clearInterval(TN.tid); if (typeof arenaStop === "function") arenaStop(1.2); TN.busy = true; tnRender(); const w = A.winner, M = tnMe(); clearInterval(TN.net && TN.net.ka); tnBanner(w === -1 ? "DRAW" : w === M ? "VICTORY" : "DEFEAT", ""); if (typeof bgStop === "function") bgStop(); if (w === -1) sfx("tap"); else if (typeof jingle === "function") jingle(w === M ? "victory" : "defeat"); else sfx(w === M ? "victory" : "defeat"); if (w === M && typeof fxConfetti === "function") fxConfetti(); await tnSleep(1900); if (!TN) return;
   if (TN.mid && typeof ACC !== "undefined" && ACC && !TN.left) { VQ.push({ mid: TN.mid, deck: TN.deck, q: TN.rec, turn: true, acct: ACC.name }); vqSave(); vqDrain(); }
-  G.over = true; G.winner = A.winner; G.time = A.round * 30; G.s = [{ core: A.s[0].core }, { core: A.s[1].core }]; if (TN.left) G.verified = false; G.oppName = TN.opp; G.why = A.why || ""; const t = TN; TN = null; G.turns = t.A.round; AM = null; ckResult();
+  if (TN.net && typeof SRVC !== "undefined" && SRVC && SRVC.ws && G.verified) { try { SRVC.ws.send(JSON.stringify({ t: "result" })); } catch (_) {} }   // online: the server re-runs the recorded turns and decides
+  ME = M; G.over = true; G.winner = A.winner; G.time = A.round * 30; G.s = [{ core: A.s[0].core }, { core: A.s[1].core }]; if (TN.left) G.verified = false; G.oppName = TN.opp; G.why = A.why || ""; G.whyMsg = TN.whyMsg || ""; const t = TN; TN = null; G.turns = t.A.round; AM = null; ckResult();
 }
-function tnLeave() { if (TN) { clearInterval(TN.tid); TN = null; } AM = null; }
+function tnLeave() { if (TN) { clearInterval(TN.tid); if (TN.net) clearInterval(TN.net.ka); TN = null; } AM = null; }
 
 /* one-shot painted flash over a card: level up (rising chevrons), rebirth (wings open), thorns (vines snap shut) */
 function tnSprite(el, name, how) {
@@ -9567,6 +9594,64 @@ function tnSiphonFx(s, n) {
     const an = o.animate([{ opacity: 0, transform: `translate(${sx}px,${a.y}px) scale(.5)`, background: "radial-gradient(circle at 35% 30%,#fff,#ff5a5a 45%,#a01212)" }, { opacity: 1, transform: `translate(${(sx + bx) / 2 + (Math.random() - .5) * 80}px,${mid}px) scale(1.1)`, offset: .45 }, { opacity: 1, transform: `translate(${bx}px,${b.y}px) scale(.8)`, background: "radial-gradient(circle at 35% 30%,#fff,#5ab8ff 45%,#1252a0)", boxShadow: "0 0 10px #4ab0ff", offset: .9 }, { opacity: 0, transform: `translate(${bx}px,${b.y}px) scale(.3)`, background: "radial-gradient(circle at 35% 30%,#fff,#5ab8ff 45%,#1252a0)" }], { duration: 760, delay: k * 90, easing: "cubic-bezier(.4,.1,.4,1)", fill: "both" });
     an.onfinish = () => { o.remove(); if (k === n - 1 && to.animate) to.animate([{ filter: "brightness(2) saturate(1.4)" }, { filter: "none" }], 380); }; setTimeout(() => o.remove(), 2200);
   }
+}
+
+/* ===== online matches on the turn-based board (2026-12). Both phones run the same fight (seat 0 = host, seat 1 = guest, seed from the room code).
+   On my turn every order I give is run here and sent; the other phone runs it in the same order. "end" carries a fingerprint of the board after the turn
+   resolved, so a disagreement stops the match. The server records the orders and re-runs them to decide the winner. ===== */
+const TN_NET_IDLE = 30000;   // no message for this long (the phones ping every 3 s): the other phone is gone
+async function tnStartOnline(role, hostDeck, guestDeck, oppName, send) {
+  if (ckDeckShapeOk(hostDeck) || ckDeckShapeOk(guestDeck)) return toast("That deck is not valid.");
+  ckInit(); const mode = { kind: "online" }, seed = ONL_SEED != null ? ONL_SEED : hashStr(JSON.stringify([hostDeck, guestDeck]));
+  const A = tuNew(hostDeck, guestDeck, { ui: true, level: [2, 2], mode, seed });
+  ME = role; G = { arena: false, over: false, phase: "arena", online: true, mode, level: 0, winner: null, round: 1, time: 0, s: [{ core: A.s[0].core }, { core: A.s[1].core }], speed: 1, verified: false };
+  AM = { A, me: role, net: { send, tn: true }, speed: 1, auto: false, sel: null, mode: null, drag: null, last: 0, acc: 0, sig: "", done: false, maxCore: [A.s[0].core, A.s[1].core], opp: oppName || "Friend", tut: null, intro: null };
+  TN = { A, me: role, sel: null, act: null, rec: [], busy: true, mid: null, deck: (role === 0 ? hostDeck : guestDeck).slice(), opp: oppName || "Friend", maxCore: [A.s[0].core, A.s[1].core], logAt: 0, t0: 0, tid: 0, msg: "",
+    net: { send, q: [], n: 0, rx: Date.now(), ready: false, busy: false, turnT0: Date.now(), ka: 0 } };
+  ONL = { send, role, opp: oppName, turn: true };
+  TN.net.ka = setInterval(tnNetTick, 3000);
+  $("#ck").hidden = false; closeModal(); musicMode("match"); if (typeof arenaBg === "function") arenaBg(A); arBuild(); $("#ck").classList.add("tnmode"); tnOrbVars();
+  tnRender(); await tnCoin(); if (!TN) return; TN.logAt = A.log.length; await tnBeginTurn();
+}
+function tnNetSend(c, h) { const N = TN && TN.net; if (!N) return; const m = { k: "tc", n: N.n++, c }; if (h != null) m.h = h; try { N.send(m); } catch (_) {} }
+function tnNetTick() {
+  const N = TN && TN.net; if (!N || TN.fin) return; try { N.send({ k: "ka" }); } catch (_) {}
+  if (Date.now() - N.rx > TN_NET_IDLE) return tnNetLost("Your opponent lost connection.", "left");
+  if (N.ready && TN.A.cur !== tnMe() && Date.now() - N.turnT0 > (TU.TIMER + 25) * 1000) tnNetLost("Your opponent ran out of time.", "timeout");
+}
+/* a message from the other phone */
+function tnNetGot(m) {
+  const N = TN && TN.net; if (!N || TN.fin || !m) return; N.rx = Date.now();
+  if (m.k === "tc" && Array.isArray(m.c)) { N.q.push(m); tnNetPump(); }
+  else if (m.k === "resign") tnNetLost("Your opponent resigned.", "resigned2");
+  else if (m.k === "bye") tnNetLost("Your opponent left.", "left");
+  else if (m.k === "emote" && typeof emoteGot === "function") emoteGot(m.e);
+}
+/* run the other player's orders, one at a time, shown like the computer's */
+async function tnNetPump() {
+  const N = TN && TN.net; if (!N || N.busy || !N.ready) return; N.busy = true;
+  const num = x => (typeof x === "number" && isFinite(x) ? x : null);
+  while (TN && !TN.fin && N.q.length && N.ready) {
+    const A = TN.A, O = 1 - tnMe(); if (A.cur !== O || A.over) break;
+    const m = N.q.shift(), k = String(m.c[0]), c = tuMk(k, num(m.c[1]), num(m.c[2]), num(m.c[3]), num(m.c[4]));
+    const ann = k !== "end" && k !== "unplan" ? tnAiDescribe(c) : null, r = tuCmd(A, O, c);
+    if (!r.ok) { tnNetDesync(); break; }
+    if (k === "end") {
+      N.ready = false; const h = arHash(A); if (m.h != null && m.h !== h) { tnNetDesync(); break; }
+      if (A.snaps) tnHold(); tnRender(); N.busy = false; await tnShowLog(); if (!TN || TN.fin) return; if (A.over) return tnFinish(); return tnBeginTurn();
+    }
+    tnRender();
+    if (ann) { const ms = ann.card ? 1800 : 1100; TN.msg = ann.h; const mg = $("#armsg"); if (mg) mg.textContent = ann.h; tnAnnounce(ann, uiMotion() ? ms : 120); await tnSleep(ms); if (TN) TN.msg = ""; }
+  }
+  if (TN && TN.net) TN.net.busy = false;
+}
+/* the other phone resigned, left or stalled: I win (the server checks this itself from the recorded turns) */
+function tnNetLost(msg, why) {
+  if (!TN || TN.fin || !TN.net) return; toast(msg); const A = TN.A; A.over = true; A.winner = tnMe(); A.why = why || "left"; TN.whyMsg = msg; TN.busy = true; tnFinish();
+}
+function tnNetDesync() {
+  if (!TN) return; const A = TN.A; A.over = true; TN.fin = 1; clearInterval(TN.tid); clearInterval(TN.net && TN.net.ka); G.over = true; G.winner = -1;
+  openSheet(`<span class="ribbon">OUT OF SYNC</span><p class="note" style="text-align:center">The two phones disagreed about the board, so this match was stopped. Both players need the same app version (${VER}).</p><div class="row c" style="margin-top:12px"><button class="btn dark" data-ck="leave">Back</button></div>`); lockSheet();
 }
 
 /* ===== feel.js: game feel and small mechanics (2026-11). UI only: nothing here touches the fight simulation the server re-runs. =====
@@ -10013,9 +10098,10 @@ document.addEventListener("click", e => {
 const hashStr = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 1) & 0x7fffffff; };
 let ONL_SEED = null;
 let ONL = null;   // { send, role, opp } while an online match is on; the match itself is the real-time arena (arenaui.js: arStartOnline)
-function cknStart(role, hostDeck, guestDeck, oppName, send) { arStartOnline(role, hostDeck, guestDeck, oppName, send, send === cknRoomSend); }
+function cknStart(role, hostDeck, guestDeck, oppName, send) { if (typeof tnStartOnline === "function") return void tnStartOnline(role, hostDeck, guestDeck, oppName, send); arStartOnline(role, hostDeck, guestDeck, oppName, send, send === cknRoomSend); }   // 2026-12: online matches are turn based too
 function cknGot(m) {
   if (!ONL || !G || !m) return;
+  if (ONL.turn) return tnNetGot(m);
   if (m.k === "bye") arWin("Your opponent left.");
   else arNetGot(m);
 }

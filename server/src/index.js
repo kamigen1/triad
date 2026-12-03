@@ -26,7 +26,7 @@ export default {
 };
 
 const hashStr = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 1) & 0x7fffffff; };
-const CMDK = ["lock", "use", "swap", "draw", "play"];
+const CMDK = ["lock", "use", "swap", "draw", "play"], TURN_K = ["atk", "skill", "unplan", "swap", "draw", "play", "end"];
 /* one recorded command [at, n, seat, kind, i, t, b, l] -> a command object, or null if anything about it is off */
 const cleanCmd = (c, seats) => {
   if (!Array.isArray(c) || c.length < 4 || c.length > 8) return null; const I = (x) => (x == null ? null : Number.isInteger(x) && x >= 0 && x < 100000 ? x : NaN);
@@ -72,13 +72,25 @@ export class Room {
     if (cmd.n !== cnt || cmd.at < mx - 30 || cnt > 2500) return;
     this.sql.exec("INSERT INTO cmds (s, at, j) VALUES (?,?,?)", seat, cmd.at, JSON.stringify(cmd));
   }
+  /* 2026-12: online matches are turn based. One order of one seat: [k, i, t, b, l], numbered in order for that seat. Kept with the time it arrived. */
+  recordTurn(seat, x) {
+    const m = this.mget("m"); if (!m || m.done || !x || !Array.isArray(x.c) || x.c.length !== 5) return;
+    const k = x.c[0], ok = (v) => v === null || (Number.isInteger(v) && v >= -1 && v < 100); if (!TURN_K.includes(k) || !x.c.slice(1).every(ok)) return;
+    const cnt = [...this.sql.exec("SELECT COUNT(*) AS n FROM cmds WHERE s=?", seat)][0].n; if (x.n !== cnt || cnt > 4000) return;
+    this.sql.exec("INSERT INTO cmds (s, at, j) VALUES (?,?,?)", seat, Date.now(), JSON.stringify({ s: seat, k, i: x.c[1], t: x.c[2], b: x.c[3], l: x.c[4] }));
+  }
   /* decide the fight once: re-run it from the recorded commands; if someone walked out of an unfinished fight, the one who stayed wins */
   async finish(leaver) {
     const m = this.mget("m"); if (!m || m.done) return;
-    const q = [...this.sql.exec("SELECT j FROM cmds ORDER BY id")].map((r) => JSON.parse(r.j)); let A = null, winner = null;
-    try { A = simRun(m.d[0], m.d[1], [2, 2], hashStr(m.code), "online", null, q, false); } catch (_) {}
-    const el = Date.now() - m.t0;
-    if (A && A.over && el >= A.tick * 100 * 0.85) winner = A.winner; else if (leaver != null && el >= 20000) winner = 1 - leaver; else return;
+    const rows = [...this.sql.exec("SELECT at, j FROM cmds ORDER BY id")]; let A = null, winner = null;
+    try {   // the turn-based re-run: every order must be legal and given by the seat whose turn it is
+      A = SIM.tuNew(m.d[0], m.d[1], { level: [2, 2], seed: hashStr(m.code), mode: { kind: "online" } });
+      for (const r of rows) { const c = JSON.parse(r.j); if (A.over || c.s !== A.cur) break; if (!SIM.tuCmd(A, c.s, SIM.tuMk(c.k, c.i, c.t, c.b, c.l)).ok) break; }
+    } catch (_) { A = null; }
+    const now = Date.now(), el = now - m.t0, lastAt = rows.length ? rows[rows.length - 1].at : m.t0;
+    if (A && A.over && el >= A.round * 4000) winner = A.winner;
+    else if (A && !A.over && el >= 20000 && now - lastAt > (SIM.TU.TIMER + 20) * 1000) winner = 1 - A.cur;   // the seat whose turn it was stopped playing
+    else if (leaver != null && el >= 20000) winner = 1 - leaver; else return;
     m.done = true; this.mset("m", m);
     const kind = m.code.length === 7 ? "ranked" : "online";
     for (const s of [0, 1]) { try { await this.hub("/_credit", { lname: m.l[s], kind, win: winner === -1 ? null : winner === s }); } catch (_) {} }
@@ -103,7 +115,7 @@ export class Room {
       if (s0 && s1 && s0.lname !== s1.lname) { this.sql.exec("DELETE FROM cmds"); this.mset("m", { code: cur.code || "", t0: Date.now(), l: [s0.lname, s1.lname], d: [s0.deck, s1.deck], done: false }); }   // both decks are in: the fight starts and recording begins
       m.name = cur.name; msg = JSON.stringify(m);
     }
-    if (m && m.t === "ck" && m.m && m.m.k === "in" && m.m.c && (att.seat === 0 || att.seat === 1)) this.record(att.seat, m.m.c);
+    if (m && m.t === "ck" && m.m && m.m.k === "tc" && (att.seat === 0 || att.seat === 1)) this.recordTurn(att.seat, m.m);
     for (const o of this.state.getWebSockets()) if (o !== ws) { try { o.send(msg); } catch (_) {} }
   }
   async webSocketClose(ws) {
