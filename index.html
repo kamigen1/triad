@@ -3,13 +3,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="format-detection" content="telephone=no">
-<title>Triad Summons</title>
+<title>Deckbreak 0</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0a1220">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Triad Summons">
+<meta name="apple-mobile-web-app-title" content="Deckbreak 0">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-orientations" content="portrait">
 <link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash-1320x2868.png">
@@ -1177,6 +1177,14 @@ html.nomo .stfx.sf-erode { animation: none !important; }
 #ck .slot.st-charge { box-shadow: 0 0 12px 2px #b9d8ffcc !important; } .stfx.sf-charge { background: radial-gradient(circle at 25% 30%, #eaf4ff66 0, transparent 22%), radial-gradient(circle at 75% 65%, #eaf4ff66 0, transparent 22%); animation: stCharge .35s steps(2) infinite; } .stfx.sf-charge b { display: none; }
 @keyframes stCharge { 0% { opacity: .35; } 50% { opacity: 1; } } html.nomo .stfx.sf-charge { animation: none !important; }
 
+/* Deckbreak 0 wordmark (rebrand, 2026-12): the crest, DECKBREAK, and a big glowing 0 */
+.logo.brand { display: flex; flex-direction: column; align-items: center; line-height: 1; letter-spacing: .06em; }
+.logo.brand .lg-ic { width: 1.9em; height: 1.9em; margin: 0 0 .12em; filter: drop-shadow(0 6px 18px #000a) drop-shadow(0 0 16px #4aa8ff55); }
+.logo.brand i.lg0 { font-family: "Arial Black", "Segoe UI Black", system-ui, sans-serif !important; font-weight: 900 !important; font-style: italic !important; font-size: 1.5em !important; letter-spacing: 0 !important; text-indent: 0 !important; margin-top: -.04em !important; opacity: 1 !important;
+  color: #dff1ff !important; -webkit-text-stroke: 1px #bfe3ff; text-shadow: 0 0 6px #fff, 0 0 18px #6cc0ff, 0 0 36px #2f8cff, 0 2px 0 #0008 !important; }   /* the slanted, glowing 0 of the crest */
+#gate .logo.brand .lg-ic { width: 96px; height: 96px; } #gate .logo.brand { font-size: 40px; }
+.tt-logo.sm .logo.brand .lg-ic { width: 1.5em; height: 1.5em; }
+
 /* ===== Clash ===== */
 #ck { position: fixed; inset: 0; z-index: 20; background: radial-gradient(ellipse at 50% 40%, #12583a 0%, var(--felt-d) 55%, var(--felt-dd) 100%); }
 #ck[hidden] { display: none; }
@@ -2290,8 +2298,8 @@ input[type=password] { background: #05150d; color: #fff; border: 3px solid #000;
 <div id="ck" hidden></div>
 <div id="modal" hidden></div>
 <div id="toast"></div>
-<div id="rot"><i>📱</i><b>TURN YOUR PHONE UPRIGHT</b><span>Triad plays in portrait.</span></div>
-<div id="splash" class="sp-studio-on"><div class="sp-studio"><b>KAMIGEN</b><small>GAMES</small></div></div>
+<div id="rot"><i>📱</i><b>TURN YOUR PHONE UPRIGHT</b><span>Deckbreak 0 plays in portrait.</span></div>
+<div id="splash" class="sp-studio-on"><div class="sp-studio"><b>NEXIGEN</b><small>INTERACTIVE</small></div></div>
 
 <script>
 /* ===== the card table (triad_app/gen_cards.py): id, name, level, top, right, bottom, left, summon-only, group ===== */
@@ -2798,7 +2806,7 @@ let NET = null;   // { pc, dc, host, open, name, deck, theirName, theirDeck }
 const b64u = bytes => { let s = ""; bytes.forEach(x => s += String.fromCharCode(x)); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
 const unb64u = t => { t = t.replace(/-/g, "+").replace(/_/g, "/"); while (t.length % 4) t += "="; const s = atob(t); return Uint8Array.from(s, ch => ch.charCodeAt(0)); };
 /* The connection details are short: only what two phones must know (ICE name and password, the DTLS fingerprint, a few addresses). The full description is rebuilt from them on the other side. */
-const VER = "2026.12.23-q";
+const VER = "2026.12.23-r";
 const FP_BYTES = hex => Uint8Array.from(hex.match(/../g).map(h => parseInt(h, 16)));
 function sdpPack(role, sdp) {
   const L = sdp.split(/\r?\n/), get = k => { const l = L.find(x => x.startsWith(k)); return l ? l.slice(k.length).trim() : ""; };
@@ -2945,7 +2953,7 @@ function packGfx(kind = "std") {
   const ak = packArtKey(kind), u = ak ? art2("pack", ak) : ""; if (u) return `<div class="pgfx" style="--pm:url(${u})"><img class="pimg" alt="" src="${u}"><div class="sheen"></div></div>`;
   return packGfxDrawn(kind);
 }
-function packGfxDrawn(kind = "std") { return `<div class="pgfx"><div class="crimp t"></div><div class="crimp b"></div><div class="emb"><svg viewBox="0 0 32 32"><use href="#i-spade"/></svg><b class="fat">TRIAD</b><i class="fat">SUMMONS</i><small>${packLabel(kind)}</small><span>★ ★ ★ ★ ★</span></div><div class="sheen"></div></div>`; }
+function packGfxDrawn(kind = "std") { return `<div class="pgfx"><div class="crimp t"></div><div class="crimp b"></div><div class="emb"><svg viewBox="0 0 32 32"><use href="#i-spade"/></svg><b class="fat">DECKBREAK</b><i class="fat">0</i><small>${packLabel(kind)}</small><span>★ ★ ★ ★ ★</span></div><div class="sheen"></div></div>`; }
 const packStyle = kind => { const t = packTone(kind); return t ? `style="--pa:${t}"` : ""; };
 const packHtml = (cls = "", kind = "std") => `<div class="packw ${cls} ${packArtKey(kind) && art2("pack", packArtKey(kind)) ? "art" : ""} k-${kind}" ${packStyle(kind)}>${packGfx(kind)}</div>`;
 const packTearHtml = (kind = "std") => `<div class="packw big ${packArtKey(kind) && art2("pack", packArtKey(kind)) ? "art" : ""} k-${kind}" id="pw" ${packStyle(kind)}><div class="pbot">${packGfx(kind)}</div><div class="ptop" id="ptop">${packGfx(kind)}</div></div>`;
@@ -10333,7 +10341,7 @@ async function accOauth(provider, idToken, name) {
   gateHide(); closeModal(); toast("Signed in as " + r.name); hubConnect(); chrome(); show(tab); cloudSync();
 }
 let GATE = false;
-function accRender(h) { if (GATE) { const g = document.getElementById("gate"); g.innerHTML = `<div class="gatebox"><div class="logo fat">TRIAD<i>SUMMONS</i></div>${h}</div>`; } else openSheet(h); }
+function accRender(h) { if (GATE) { const g = document.getElementById("gate"); g.innerHTML = `<div class="gatebox"><div class="logo fat brand">DECKBREAK<i class="lg0">0</i></div>${h}</div>`; } else openSheet(h); }
 function gateShow(mode) {
   if (ACC || !srvOn()) return; GATE = true; closeModal(); let g = document.getElementById("gate"); if (!g) { g = document.createElement("div"); g.id = "gate"; document.body.appendChild(g); } accSheet(mode || "up");
 }
@@ -11378,7 +11386,7 @@ document.addEventListener("click", e => {
 const INTRO = [
   { id: "nav", t: "Find your way", s: "A tour of the five tabs.", steps: () => [
     { go: () => { closeModal(); show("battle"); } },
-    { h: "Welcome to Triad Summons", b: "This short tour shows you around. Each welcome mission pays 100 gems, and the last one opens a free ten-summon." },
+    { h: "Welcome to Deckbreak 0", b: "This short tour shows you around. Each welcome mission pays 100 gems, and the last one opens a free ten-summon." },
     { at: '#nav [data-k="cards"]', tap: true, h: "Cards", b: "Your collection and your decks live here. Tap Cards." },
     { at: '#nav [data-k="summon"]', tap: true, h: "Packs", b: "Summons, the Shop and the Exchange. Tap Packs." },
     { at: '#nav [data-k="daily"]', tap: true, h: "Missions", b: "Daily, weekly and season goals pay coins and gems. Tap Missions." },
@@ -12256,11 +12264,11 @@ window.addEventListener("pagehide", () => { dirty = true; flush(); });
 setTimeout(artWarm, 1500);
 chrome(); bgmLoad();
 /* ===== boot: studio card, title screen (Game Start), loading screen driven by what really has to load, then the home ===== */
-const STUDIO = "KAMIGEN GAMES", LOAD_TIPS = ["Elements chain: water soaks a card, and lightning then hits it 1.5× harder.", "Dark blinds a card; a light hit on it clears the blindness for a big hit.", "Hold a card in a match to read its stats, skill and statuses.", "Each card plays once per turn. Everything happens when you press End turn, the fastest card first.", "Drag a card onto a target to use its skill.", "Skill cards are used up when you play them, so draw another.", "Tap a card you own to see all of it. Tap that card again to see just the art.", "Your rank is E to SSS. SSS starts at 7200 RR.", "Unrated matches never touch your rating."];
+const STUDIO = "NEXIGEN INTERACTIVE", LOAD_TIPS = ["Elements chain: water soaks a card, and lightning then hits it 1.5× harder.", "Dark blinds a card; a light hit on it clears the blindness for a big hit.", "Hold a card in a match to read its stats, skill and statuses.", "Each card plays once per turn. Everything happens when you press End turn, the fastest card first.", "Drag a card onto a target to use its skill.", "Skill cards are used up when you play them, so draw another.", "Tap a card you own to see all of it. Tap that card again to see just the art.", "Your rank is E to SSS. SSS starts at 7200 RR.", "Unrated matches never touch your rating."];
 function bootTitle(sp) {
   const sky = art2("menu", "title") || art2("arena", "sky") || "";
   sp.className = "sp-title-on"; sp.innerHTML = `<div class="tt-bg" style="${sky ? `background-image:url(${sky})` : ""}"></div><div class="tt-shade"></div>` +
-    `<div class="tt-logo"><div class="logo fat">TRIAD<i>SUMMONS</i></div></div>` +
+    `<div class="tt-logo"><div class="logo fat brand">DECKBREAK<i class="lg0">0</i></div></div>` +
     `<button class="tt-go" id="ttGo">Game Start</button><p class="tt-tap">Tap to begin</p>` +
     `<div class="tt-btns"><button class="tt-b" id="ttIn" ${!ACC && srvOn() ? "" : "hidden"}>Sign in</button><button class="tt-b" id="ttInfo">Info</button></div>` +
     `<div class="tt-ver">Version ${VER}${ACC ? " · " + esc(ACC.name || "") : ""}</div><div class="tt-copy">© ${STUDIO}</div>`;
@@ -12272,7 +12280,7 @@ function bootTitle(sp) {
 }
 async function bootLoad(sp, extra) {
   const tip = LOAD_TIPS[Math.floor(Math.random() * LOAD_TIPS.length)];
-  const ldArt = art2("region", Math.floor(Math.random() * 5)) || art2("arena", "forest") || ""; sp.className = "sp-load-on"; sp.innerHTML = `<div class="tt-bg ld" style="${ldArt ? `background-image:url(${ldArt})` : ""}"></div><div class="tt-shade"></div><div class="tt-logo sm"><div class="logo fat">TRIAD<i>SUMMONS</i></div></div><div class="ld-box"><div class="ld-bar"><i id="ldFill"></i></div><b id="ldTxt">Loading… 0%</b><p>${esc(tip)}</p></div>`;
+  const ldArt = art2("region", Math.floor(Math.random() * 5)) || art2("arena", "forest") || ""; sp.className = "sp-load-on"; sp.innerHTML = `<div class="tt-bg ld" style="${ldArt ? `background-image:url(${ldArt})` : ""}"></div><div class="tt-shade"></div><div class="tt-logo sm"><div class="logo fat brand">DECKBREAK<i class="lg0">0</i></div></div><div class="ld-box"><div class="ld-bar"><i id="ldFill"></i></div><b id="ldTxt">Loading… 0%</b><p>${esc(tip)}</p></div>`;
   const imgs = [];
   ["ranked", "versus", "practice", "campaign"].forEach(k => { const u = art2("menu", k); if (u) imgs.push(u); });
   for (let c = 0; c < 5; c++) { const u = art2("region", c); if (u) imgs.push(u); }
